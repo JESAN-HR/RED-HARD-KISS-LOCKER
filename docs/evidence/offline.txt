@@ -1,0 +1,4 @@
+strace -f -qq -e trace=network -e signal=none -o .tools/final.trace target/release/rhk demo
+Launcher lock: cancel denied, authorized program exited successfully.
+Encrypted vault: recovered after lock and reopen. Export matches byte for byte.
+0 .tools/final.trace

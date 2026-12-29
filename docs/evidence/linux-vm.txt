@@ -1,0 +1,54 @@
+getfacl: Removing leading '/' from absolute path names
+OS restriction preview: deny read/write/execute on /opt/rhk-demo/sample to rhkguest (20001).
+Other copies and existing processes remain usable. Roll back before removing the account.
+OS restriction preview: deny read/write/execute on /opt/rhk-demo/sample to rhkguest (20001).
+Other copies and existing processes remain usable. Roll back before removing the account.
+OS restriction preview: deny read/write/execute on /opt/rhk-demo/sample to rhkguest (20001).
+Other copies and existing processes remain usable. Roll back before removing the account.
+PASS preview unchanged and missing consent / unauthorized denied
+OS restriction preview: deny read/write/execute on /opt/rhk-demo/sample to rhkguest (20001).
+Other copies and existing processes remain usable. Roll back before removing the account.
+getfacl: Removing leading '/' from absolute path names
+getfacl: Removing leading '/' from absolute path names
+apply verified
+uid=20001(rhkguest) gid=20001(rhkguest)
+getfacl: Removing leading '/' from absolute path names
+# file: opt/rhk-demo/sample
+# owner: 0
+# group: 0
+user::rwx
+user:20001:---
+group::r-x
+mask::r-x
+other::r-x
+
+guest: exec: line 0: /opt/rhk-demo/sample: Permission denied
+PASS guest denied with UI absent, owner and separate copy and shell usable
+guest: exec: line 0: /opt/rhk-demo/sample: Permission denied
+OS restriction preview: deny read/write/execute on /opt/rhk-demo/sample to rhkguest (20001).
+Other copies and existing processes remain usable. Roll back before removing the account.
+getfacl: Removing leading '/' from absolute path names
+getfacl: Removing leading '/' from absolute path names
+rollback verified
+getfacl: Removing leading '/' from absolute path names
+PASS exact ACL restored and direct launch succeeds
+OS restriction preview: deny read/write/execute on /opt/rhk-demo/sample to rhkguest (20001).
+Other copies and existing processes remain usable. Roll back before removing the account.
+getfacl: Removing leading '/' from absolute path names
+getfacl: Removing leading '/' from absolute path names
+apply verified
+uid=20001(rhkguest) gid=20001(rhkguest)
+getfacl: Removing leading '/' from absolute path names
+# file: opt/rhk-demo/sample
+# owner: 0
+# group: 0
+user::rwx
+user:20001:---
+group::r-x
+mask::r-x
+other::r-x
+
+guest: exec: line 0: /opt/rhk-demo/sample: Permission denied
+PASS removal leaves policy in force, independent rollback succeeds
+RHK_VM_SUCCESS
+[   24.111314] reboot: Power down

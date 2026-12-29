@@ -1,0 +1,3 @@
+PASS Xvfb launcher cancel, wrong passphrase, authorized launch
+PASS Xvfb vault authentication, list and byte-identical export
+PASS launcher profile marker scan

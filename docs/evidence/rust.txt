@@ -1,0 +1,60 @@
+scripts/check.sh (release, locked, offline)
+    Finished `release` profile [optimized] target(s) in 1.28s
+    Finished `release` profile [optimized] target(s) in 1.33s
+     Running unittests src/lib.rs (target/release/build/locker/ec1d33d3312e2332/out/locker-ec1d33d3312e2332)
+
+running 1 test
+test vault::tests::a7_interrupted_rotation_and_disk_full ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.38s
+
+     Running unittests src/main.rs (target/release/build/locker/b898c705cec04c73/out/rhk-b898c705cec04c73)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/flows.rs (target/release/build/locker/9a21be8f405e27fc/out/flows-9a21be8f405e27fc)
+
+running 5 tests
+test a4_corruption_does_not_publish ... ok
+test a2_direct_launch_outlives_profile ... ok
+test a3_hashes_and_a8_private_storage ... ok
+test a1_cancel_deny_timeout_and_retry ... ok
+test a5_recovery_rotation_and_a6_clean_preferences ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.90s
+
+     Running unittests src/lib.rs (target/release/build/locker-android/b1a8644a7c4c0a92/out/locker_android-b1a8644a7c4c0a92)
+
+running 1 test
+test tests::android_actions_share_rust_format ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.16s
+
+     Running unittests src/main.rs (target/release/build/red-hard-kiss-locker/3849a7496180b641/out/red_hard_kiss_locker-3849a7496180b641)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests locker
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests locker_android
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `release` profile [optimized] target(s) in 0.77s
+Launcher lock: cancel denied, authorized program exited successfully.
+Encrypted vault: recovered after lock and reopen. Export matches byte for byte.
+
+Windows cross build
+   Compiling locker v0.1.0 (workspace)
+   Compiling red-hard-kiss-locker v0.1.0 (workspace)
+    Finished `release` profile [optimized] target(s) in 13.53s
