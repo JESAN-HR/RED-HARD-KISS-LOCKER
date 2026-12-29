@@ -4,6 +4,8 @@ All Cargo.lock registry entries, including target-specific and development depen
 
 The Android application also uses AndroidX Activity and Compose (Apache-2.0), Kotlin (Apache-2.0), Gradle (Apache-2.0) and JUnit 4 (EPL-1.0, tests). See android/app/build.gradle and the Gradle debugRuntimeClasspath dependency report. System SDKs, the Android runtime and operating system libraries are external prerequisites.
 
+Desktop builds embed Lato Regular and Bold by Łukasz Dziedzic under SIL OFL 1.1. See LATO-LICENSE.txt in the package or crates/desktop/assets in the source.
+
 | Crate | Version | License |
 |---|---|---|
 | ab_glyph | 0.2.33 | Apache-2.0 |

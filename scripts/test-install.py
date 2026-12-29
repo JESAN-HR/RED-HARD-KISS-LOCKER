@@ -7,6 +7,10 @@ from tempfile import TemporaryDirectory
 import pexpect
 import subprocess
 import secrets
+import argparse
+parser=argparse.ArgumentParser()
+parser.add_argument("--previous-package", type=Path, help="Trusted prior Linux tarball for v1 interoperability")
+previous=parser.parse_args().previous_package
 with TemporaryDirectory() as tmp:
     root=Path(tmp)
     private=root/'vault.rhk'
@@ -16,8 +20,8 @@ with TemporaryDirectory() as tmp:
         with tarfile.open('dist/RED-HARD-KISS-LOCKER-linux-x86_64.tar.gz') as package:
             package.extractall(root,filter='data')
         assert (install/'red-hard-kiss-locker').is_file()
-    def interact(args,replies,expected=0):
-        p=pexpect.spawn(str(install/'rhk'),[str(arg) for arg in args],encoding='utf-8',timeout=30)
+    def interact(args,replies,expected=0,exe=install/'rhk'):
+        p=pexpect.spawn(str(exe),[str(arg) for arg in args],encoding='utf-8',timeout=30)
         key=None
         for label,value in replies:
             if label=='issue':
@@ -49,6 +53,20 @@ with TemporaryDirectory() as tmp:
     assert (root/'exported').read_bytes()==original.read_bytes()
     print('PASS fresh portable install, unrelated password rejected, recovery export identical (250000 bytes)')
 
+    if previous:
+        prior=root/"prior"
+        prior.mkdir()
+        with tarfile.open(previous) as package:
+            package.extractall(prior,filter="data")
+        cli=prior/install.name/"rhk"
+        legacy=root/"legacy.rhk"
+        prior_key=interact(["create",legacy],setup(unrelated)+[("issue",None)],exe=cli)
+        interact(["import",legacy,original],[("Vault passphrase:",unrelated)],exe=cli)
+        interact(["verify",legacy],[("Vault passphrase:",unrelated)])
+        interact(["--recovery","export",legacy,0,root/"from-old"],[("Recovery key:",prior_key)])
+        interact(["--recovery","export",private,0,root/"from-new"],[("Recovery key:",key)],exe=cli)
+        assert (root/"from-old").read_bytes()==original.read_bytes()==(root/"from-new").read_bytes()
+        print("PASS prior and current Linux packages read each other's v1 vaults, recovery exports identical")
     subprocess.run(['javac','-d',tmp,'scripts/jni/Native.java'],check=True)
     subprocess.run(['java','-Djava.library.path=target/release','-cp',tmp,'org.rhk.locker.Native',tmp],
                    check=True,input=key.encode())

@@ -1,0 +1,66 @@
+scripts/test-glass.sh x11
+Initial (29, 26, 39) terminal (69, 38, 92)
+x11 30 pixel (55, 34, 73)
+x11 50 pixel (45, 31, 61)
+x11 70 pixel (36, 27, 47)
+x11 85 pixel (29, 26, 39)
+x11 100 pixel (22, 23, 29)
+PASS x11 live slider and control colors
+PASS x11 minimum, disable, reset and restored preference
+PASS x11 password and key views opaque, live desktop restored
+PASS x11 no click-through, positive outside click and focus loss
+PASS x11 compositor loss fell back to opaque
+
+scripts/test-glass.sh kwin-x11
+X11 blur capability _KDE_NET_WM_BLUR_BEHIND_REGION(_KDE_NET_WM_BLUR_BEHIND_REGION) = 0x0
+Initial (29, 26, 39) terminal (69, 38, 92)
+Window blur request _KDE_NET_WM_BLUR_BEHIND_REGION(CARDINAL) =
+Sharp background edges before and after blur 1440 0
+PASS kwin-x11 native background blur and restoration
+kwin-x11 30 pixel (55, 34, 73)
+kwin-x11 50 pixel (45, 31, 61)
+kwin-x11 70 pixel (36, 27, 47)
+kwin-x11 85 pixel (29, 26, 39)
+kwin-x11 100 pixel (22, 23, 29)
+PASS kwin-x11 live slider and control colors
+PASS kwin-x11 minimum, disable, reset and restored preference
+PASS blur suspended during password setup, restored on exit
+PASS kwin-x11 password and key views opaque, live desktop restored
+PASS kwin-x11 no click-through, positive outside click and focus loss
+
+scripts/test-glass.sh wayland
+Initial (29, 26, 39) terminal (69, 38, 92)
+wayland 30 pixel (55, 34, 73)
+wayland 50 pixel (45, 31, 61)
+wayland 70 pixel (36, 27, 47)
+wayland 85 pixel (29, 26, 39)
+wayland 100 pixel (22, 23, 29)
+PASS wayland live slider and control colors
+PASS wayland minimum, disable, reset and restored preference
+PASS wayland password and key views opaque, live desktop restored
+PASS wayland no click-through, positive outside click and focus loss
+
+scripts/test-glass.sh kwin
+Initial (29, 26, 39) terminal (69, 38, 92)
+SKIP kwin blur unavailable from this compositor
+kwin 30 pixel (55, 34, 73)
+kwin 50 pixel (45, 31, 61)
+kwin 70 pixel (36, 27, 47)
+kwin 85 pixel (29, 26, 39)
+kwin 100 pixel (22, 23, 29)
+PASS kwin live slider and control colors
+PASS kwin minimum, disable, reset and restored preference
+PASS kwin password and key views opaque, live desktop restored
+PASS kwin no click-through, positive outside click and focus loss
+
+scripts/test-glass.sh opaque
+Initial (22, 23, 29) terminal (69, 38, 92)
+opaque 30 pixel (22, 23, 29)
+opaque 50 pixel (22, 23, 29)
+opaque 70 pixel (22, 23, 29)
+opaque 85 pixel (22, 23, 29)
+opaque 100 pixel (22, 23, 29)
+PASS opaque live slider and control colors
+PASS opaque minimum, disable, reset and restored preference
+PASS opaque password and key views opaque, live desktop restored
+PASS opaque no click-through, positive outside click and focus loss

@@ -6,7 +6,13 @@ Offline application launcher and encrypted file vault. **Testable alpha for disp
 
 With the local build in this workspace, run `./target/release/rhk demo`. With a populated Cargo cache, run `./scripts/demo.sh`. A new checkout needs stable Rust, a linker and `cargo fetch --locked` first. The demo uses a temporary directory and the installed `/usr/bin/true`. It checks a cancelled launch, an allowed launch and recovery of a byte-identical file. It never changes OS policies.
 
-![Verified file list from the Linux Xvfb test](docs/evidence/vault.png)
+### Adjust the glass background
+
+Launch `./target/release/red-hard-kiss-locker` from this workspace. Open the half-shaded circle beside **Lock now** and drag **Background opacity** from 20% to 100%. **Glass Mode** switches the effect off without losing the slider value. **Reset to default** restores 85% and turns blur off. Appearance stays on this device. Settings still offers a light theme.
+
+![Desktop glass mode over a running terminal at 85%](docs/evidence/glass/x11-idle.png)
+
+The desktop shows other windows through the background when compositing is available. The blur switch requires compositor support. Sensitive forms automatically become opaque, and the display control is unavailable until you leave them. Android blends colors inside the app only. See the [real opacity captures and native blur comparison](CODEX_REPORT.md#glass-interface-validation) and the [verified vault view](docs/evidence/vault.png).
 
 ### What the modes protect
 
@@ -36,7 +42,15 @@ Use `cd dist && sha256sum -c SHA256SUMS` on Linux. Compare with [the handoff](CO
 4. Lock, exit, restart, and select the retained file in **Recovery**. Change the password, lock again and reopen with the new password. Export to a fresh filename. Compare with `cmp original.txt exported.txt`.
 5. Test the older backup with its original credentials. To restore it, open it and save an encrypted copy to a different filename. Never overwrite the only good copy.
 
-The CLI offers the same core operations. Run `rhk --help` for argument order. Passwords and keys are read from the terminal. Do not record the terminal during recovery setup.
+For suspected exposure, unlock the original, choose **Recovery → Migrate to new vault**, choose a new filename and a different password, and store the new recovery key separately. The desktop reads every entry back before publishing the new vault. Test both unlock methods before moving on. Existing copies remain usable with their original credentials.
+
+Android requires the separate launcher passphrase for each Add, Remove and Launch. Choose a local document first, then authenticate. If a transfer is interrupted, keep the original and inspect only the new destination in Files. Choose a fresh destination for the retry. After changing credentials, use **Verify & list files** and acknowledge the outcome.
+
+The CLI supports the core file and launcher operations. Migration is available in the desktop Recovery view. Run `rhk --help` for argument order. Passwords and keys are read from the terminal. Do not record the terminal during recovery setup.
+
+## Source handoff
+
+The source ZIP contains the verified Gradle wrapper and the original project tree. It excludes SDKs, caches, credentials, app packages and private vaults. Prepare build dependencies once using the [platform guide](docs/PLATFORMS.md#build-environment-and-offline-preparation). On a prepared Linux host, `python3 scripts/source.py` recreates the ZIP and `scripts/smoke-source.sh` tests it outside the checkout with networking isolated. See the [review report](CODEX_REPORT.md) for what ran on each platform.
 
 ## Build, review and continue
 

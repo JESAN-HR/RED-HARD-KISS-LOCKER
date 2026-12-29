@@ -2,6 +2,7 @@
 pub mod launcher;
 mod storage;
 mod vault;
+pub mod work;
 use argon2::{Algorithm, Argon2, Params, Version};
 use std::time::{Duration, Instant};
 pub use storage::save_secret;
@@ -12,6 +13,8 @@ use zeroize::Zeroizing;
 pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("Operation cancelled or expired")]
+    Cancelled,
     #[error("Authentication failed or vault damaged")]
     Denied,
     #[error("Unsupported or damaged data")]
@@ -59,7 +62,7 @@ fn calibrated_rounds() -> Result<u32> {
     Ok((1050 / start.elapsed().as_millis().max(1)).clamp(3, 6) as u32)
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Retry {
     failures: u32,
     next: Option<Instant>,

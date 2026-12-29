@@ -80,7 +80,9 @@ pub(crate) fn stage(
         .unwrap_or(Path::new("."));
     let mut tmp = NamedTempFile::new_in(dir)?;
     write(tmp.as_file_mut())?;
+    crate::work::checkpoint(0)?;
     tmp.as_file().sync_all()?;
+    crate::work::reserve_publication()?;
     if replace {
         tmp.persist(path)
     } else {
@@ -99,4 +101,40 @@ pub fn save_secret(path: &Path, secret: &str) -> Result<()> {
         )?;
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::work::Work;
+    use std::time::Duration;
+
+    #[test]
+    fn cancelled_staging_rollback_and_one_way_publication() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("live");
+        std::fs::write(&path, b"original").unwrap();
+        let job = Work::new(Duration::from_secs(60));
+        let result = job.run(|| {
+            stage(&path, true, |out| {
+                out.write_all(b"candidate")?;
+                assert!(job.cancel());
+                Ok(())
+            })
+        });
+        assert!(matches!(result, Err(Error::Cancelled)));
+        assert_eq!(std::fs::read(&path).unwrap(), b"original");
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+        let expired = Work::new(Duration::ZERO);
+        assert!(matches!(
+            expired.run(|| stage(&path, true, |_| Ok(()))),
+            Err(Error::Cancelled)
+        ));
+        let published = Work::new(Duration::from_secs(60));
+        published
+            .run(|| stage(&path, true, |out| Ok(out.write_all(b"complete")?)))
+            .unwrap();
+        assert!(!published.cancel());
+        assert_eq!(std::fs::read(&path).unwrap(), b"complete");
+    }
 }

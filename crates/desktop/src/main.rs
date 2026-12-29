@@ -2,6 +2,7 @@
 mod glass;
 mod native;
 mod theme;
+mod worker;
 use glass::Appearance;
 use theme::*;
 #[cfg(windows)]
@@ -20,10 +21,15 @@ fn main() -> eframe::Result {
     let alpha = native::request_alpha();
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
-            .with_transparent(alpha)
+            // On Windows, winit creates the HWND *before* selecting a WGL pixel
+            // format. Use the viewport hook for DWM, keeping glutin's RGBA8
+            // template free of the unrelated WGL transparent color-key filter.
+            .with_transparent(alpha && !cfg!(windows))
             .with_mouse_passthrough(false)
             .with_inner_size([1000., 685.])
             .with_min_inner_size([415., 490.]),
+        #[cfg(windows)]
+        window_builder: Some(Box::new(move |viewport| viewport.with_transparent(alpha))),
         ..Default::default()
     };
     eframe::run_native(
@@ -56,6 +62,7 @@ enum Action {
     Backup,
     Change,
     Rotate,
+    Migrate,
 }
 use Action::*;
 impl Action {
@@ -73,6 +80,7 @@ impl Action {
             Backup => "Save encrypted copy",
             Change => "Change password",
             Rotate => "Rotate recovery key",
+            Migrate => "Migrate to new vault",
         }
     }
 }
@@ -91,6 +99,7 @@ struct Desktop {
     tab: usize,
     minutes: u64,
     retry: Retry,
+    job: Option<worker::Job>,
     action: Option<Action>,
     path: String,
     pass: String,
@@ -119,6 +128,7 @@ impl Desktop {
             tab: 0,
             minutes: 2,
             retry: Retry::default(),
+            job: None,
             action: None,
             path: String::new(),
             pass: String::new(),
@@ -148,12 +158,20 @@ impl Desktop {
     fn lock(&mut self) {
         self.vault = None;
         self.clear();
-        self.note = "Locked. Running applications stay open.".into();
+        self.note = match self.job.as_mut() {
+            Some(job) if !job.invalid => if job.cancel() {
+                "Locked. Pending work cancelled."
+            } else {
+                "Locked during publication. Check the destination or verify your credentials before retrying."
+            },
+            Some(_) => return,
+            None => "Locked. Running applications stay open.",
+        }.into();
     }
     fn start(&mut self, a: Action) {
         self.clear();
         self.note.clear();
-        if matches!(a, Create | Rotate) {
+        if matches!(a, Create | Rotate | Migrate) {
             match recovery_key() {
                 Ok(k) => self.key = k,
                 Err(e) => {
@@ -178,10 +196,10 @@ impl Desktop {
     }
     fn submit(&mut self, a: Action) -> Result<&'static str> {
         let path = Path::new(&self.path);
-        if matches!(a, Create | Setup | Change) && self.pass != self.confirm {
+        if matches!(a, Create | Setup | Change | Migrate) && self.pass != self.confirm {
             return Err(Error::Denied);
         }
-        if matches!(a, Create | Rotate) && !self.saved {
+        if matches!(a, Create | Rotate | Migrate) && !self.saved {
             return Err(Error::Denied);
         }
         match a {
@@ -219,50 +237,66 @@ impl Desktop {
                 self.persist()?;
                 Ok("Launcher rules updated.")
             }
-            Create => {
-                Vault::create(path, &self.pass, &self.key)?;
-                self.tab = 1;
-                Ok("Vault created and locked. Test your saved key in Recovery.")
-            }
-            Open | Recover => {
-                let mut v = self
-                    .retry
-                    .attempt(|| Vault::open(path, &self.pass, a == Recover))?;
-                v.timeout(Duration::from_secs(self.minutes * 60));
-                self.vault = Some(v);
-                self.tab = if a == Recover { 2 } else { 1 };
-                Ok("Verified every encrypted record.")
-            }
             _ => {
-                let v = self.vault.as_mut().ok_or(Error::Locked)?;
-                match a {
-                    Import => {
-                        v.import(path)?;
-                        Ok("Copy encrypted. The original remains readable.")
-                    }
-                    Export(i) => {
-                        v.export(i, path)?;
-                        Ok("Verified and exported a readable copy.")
-                    }
-                    Backup => {
-                        v.backup(path)?;
-                        Ok("Encrypted copy saved and verified.")
-                    }
-                    Change => {
-                        v.change_password(&self.pass)?;
-                        Ok("Password changed. Earlier copies retain their credentials.")
-                    }
-                    Rotate => {
-                        v.rotate_recovery(&self.key)?;
-                        Ok("New key saved. Test it before relying on it.")
-                    }
-                    _ => unreachable!(),
+                if self.job.is_some() {
+                    return Err(Error::Locked);
                 }
+                let req = worker::Request {
+                    action: a,
+                    path: Zeroizing::new(std::mem::take(&mut self.path)),
+                    pass: Zeroizing::new(std::mem::take(&mut self.pass)),
+                    key: std::mem::take(&mut self.key),
+                    timeout: Duration::from_secs(self.minutes * 60),
+                };
+                self.job = Some(worker::Job::start(
+                    req,
+                    self.vault.take(),
+                    self.retry.clone(),
+                )?);
+                Ok("")
             }
+        }
+    }
+    fn poll_job(&mut self, ctx: &Context) {
+        let Some(job) = &self.job else {
+            return;
+        };
+        ctx.request_repaint_after(Duration::from_millis(50));
+        let done = match job.poll() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(_) => {
+                self.job = None;
+                self.lock();
+                self.note = "Worker stopped. Verify the file before retrying.".into();
+                return;
+            }
+            Ok(done) => done,
+        };
+        self.job = None;
+        self.retry = done.retry;
+        let Some(a) = self.action else {
+            return;
+        };
+        self.clear();
+        self.vault = done.vault;
+        match done.result {
+            Ok(note) => {
+                if matches!(a, Open | Create | Migrate) {
+                    self.tab = 1;
+                }
+                if a == Recover {
+                    self.tab = 2;
+                }
+                self.note = note.into();
+            }
+            Err(e) => self.note = e.to_string(),
         }
     }
     fn form(&mut self, ui: &mut Ui, a: Action, _frame: &eframe::Frame) {
         ui.heading(a.title());
+        if a == Migrate {
+            ui.label("Choose a different password. This creates and verifies a fresh data key and recovery key. Earlier copies remain accessible.");
+        }
         ui.add_space(6.);
         if let Launch(i) | Remove(i) = a
             && let Some(p) = self.apps.as_ref().and_then(|l| l.targets().get(i))
@@ -271,9 +305,9 @@ impl Desktop {
         }
         if matches!(
             a,
-            Add | Open | Create | Recover | Backup | Import | Export(_)
+            Add | Open | Create | Migrate | Recover | Backup | Import | Export(_)
         ) {
-            let save = matches!(a, Create | Backup | Export(_));
+            let save = matches!(a, Create | Migrate | Backup | Export(_));
             ui.label(if save {
                 "New file • existing files are never overwritten"
             } else {
@@ -299,9 +333,9 @@ impl Desktop {
         }
         if matches!(
             a,
-            Setup | Create | Change | Launch(_) | Remove(_) | Open | Recover | Add
+            Setup | Create | Change | Migrate | Launch(_) | Remove(_) | Open | Recover | Add
         ) {
-            let new = matches!(a, Setup | Create | Change);
+            let new = matches!(a, Setup | Create | Change | Migrate);
             secret(
                 ui,
                 if new {
@@ -319,7 +353,7 @@ impl Desktop {
                 secret(ui, "Confirm passphrase", &mut self.confirm)
             }
         }
-        if matches!(a, Create | Rotate) {
+        if matches!(a, Create | Rotate | Migrate) {
             ui.strong("One-time recovery key");
             ui.label("Anyone with this key can unlock your vault. Store it separately, away from this device.");
             ui.add(
@@ -361,6 +395,9 @@ impl Desktop {
                 match self.submit(a) {
                     Ok(msg) => {
                         self.clear();
+                        if self.job.is_some() {
+                            self.action = Some(a);
+                        }
                         self.note = msg.into()
                     }
                     Err(e) => {
@@ -411,26 +448,31 @@ impl Desktop {
             }
         } else {
             card(ui, |ui| {
-                let wide = ui.available_width() > 490.;
-                if wide {
-                    let c = ui.max_rect().right_top() + vec2(-89., 70.);
+                let mut copy = ui.available_rect_before_wrap();
+                if copy.width() > 490. {
+                    let c = copy.right_top() + vec2(-89., 70.);
                     seal(ui.painter(), c, ui.visuals().dark_mode);
-                    ui.set_max_width(ui.available_width() - 190.);
+                    copy.max.x -= 184.;
+                    ui.set_min_height(140.);
                 }
-                ui.add_space(6.);
-                ui.label(heading("Protect your first launch", 23.));
-                ui.label(RichText::new("Create a launcher passphrase, then choose the applications you want to protect. Use a separate password for your vault.").color(muted(ui)));
-                ui.add_space(3.);
-                if primary(ui, "Set up launcher") {
-                    self.start(Setup)
-                }
-                ui.add_space(6.);
+                // A separate child lets the card retain its full minimum width
+                // while the text wraps before the decorative seal.
+                ui.scope_builder(UiBuilder::new().max_rect(copy), |ui| {
+                    ui.add_space(6.);
+                    ui.label(heading("Protect your first launch", 23.));
+                    ui.label(RichText::new("Choose which apps require a launcher passphrase. Use a different password for your vault.").color(muted(ui)));
+                    ui.add_space(3.);
+                    if primary(ui, "Set up launcher") {
+                        self.start(Setup)
+                    }
+                    ui.add_space(6.);
+                });
             });
         }
         ui.add_space(10.);
         readable(ui, |ui| {
             ui.label(heading("OS-enforced restriction", 16.));
-            ui.label(RichText::new("Only an administrator can restrict direct launches for a separate user. No OS policy is managed here.").color(muted(ui)));
+            ui.label(RichText::new("Separate accounts only. Linux lab policy covers one sample for UID 20001. Windows offers an AppLocker preview. Encrypted vaults protect files separately.").color(muted(ui)));
         });
     }
     fn files(&mut self, ui: &mut Ui) {
@@ -502,6 +544,9 @@ impl Desktop {
                     if ui.button("Rotate recovery key").clicked() {
                         self.start(Rotate)
                     }
+                    if ui.button("Migrate to new vault").clicked() {
+                        self.start(Migrate)
+                    }
                 });
             } else {
                 ui.strong("Recover or test a key");
@@ -572,7 +617,9 @@ fn secret(ui: &mut Ui, label: &str, value: &mut String) {
 }
 impl Desktop {
     fn persist_appearance(&mut self) {
-        if self.appearance != self.saved_appearance {
+        if self.appearance == self.saved_appearance {
+            self.save_error = false;
+        } else {
             self.save_error = self
                 .appearance
                 .save(&self.profile.with_file_name("appearance.json"))
@@ -588,7 +635,10 @@ impl eframe::App for Desktop {
         [0.; 4]
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
-        self.clear();
+        self.lock();
+        if let Some(job) = self.job.take() {
+            job.shutdown();
+        }
         self.persist_appearance();
         if let Some(mut effects) = self.effects.take() {
             effects.blur(false)
@@ -627,6 +677,7 @@ impl eframe::App for Desktop {
         {
             self.lock();
         }
+        self.poll_job(ctx);
         if active && focus {
             self.last = Instant::now();
             self.wall = SystemTime::now();
@@ -654,6 +705,9 @@ impl eframe::App for Desktop {
         ctx.data_mut(|d| d.insert_temp(Id::new("contrast"), contrast));
         let compact = width < 770.;
         let mut navigation = |ui: &mut Ui| {
+            if self.job.is_some() {
+                ui.disable();
+            }
             for (i, label) in MENU.iter().enumerate() {
                 if nav(ui, i, label, self.tab == i, compact) {
                     self.clear();
@@ -768,7 +822,22 @@ impl eframe::App for Desktop {
                 }
                 ui.add_space(8.);
                 ScrollArea::vertical().show(ui, |ui| {
-                    if let Some(a) = self.action {
+                    if let Some(job) = &self.job {
+                        readable(ui, |ui| {
+                            ui.spinner();
+                            if job.invalid {
+                                ui.label("Finishing cleanup…");
+                            } else {
+                                ui.label(format!(
+                                    "Working…  {} KiB processed across all passes",
+                                    job.bytes() / 1024
+                                ));
+                            }
+                        });
+                        if !job.invalid && ui.button("Cancel and lock").clicked() {
+                            self.lock();
+                        }
+                    } else if let Some(a) = self.action {
                         self.form(ui, a, frame)
                     } else {
                         match self.tab {
@@ -821,6 +890,7 @@ mod tests {
             Backup,
             Change,
             Rotate,
+            Migrate,
         ] {
             assert!(sensitive_frame(None, Some(action)));
             assert!(sensitive_frame(Some(action), Some(action)));

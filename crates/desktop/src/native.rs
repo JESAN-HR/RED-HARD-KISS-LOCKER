@@ -210,7 +210,6 @@ mod linux {
         window: u32,
         root: u32,
         owner: u32,
-        supported: u32,
         region: u32,
     }
     fn atom(conn: &RustConnection, name: &str) -> Option<u32> {
@@ -259,7 +258,6 @@ mod linux {
                 window,
                 root: geom.root,
                 owner: selection(&conn, screen)?,
-                supported: atom(&conn, "_NET_SUPPORTED")?,
                 region: atom(&conn, "_KDE_NET_WM_BLUR_BEHIND_REGION")?,
                 conn,
             })
@@ -273,15 +271,17 @@ mod linux {
                 .ok()?
                 .owner
                 != 0;
+            // KWindowEffects advertises support by *setting the property*
+            // on the root. Interning the atom alone does not imply support.
             let blur = alpha
                 && self
                     .conn
-                    .get_property(false, self.root, self.supported, AtomEnum::ATOM, 0, 4096)
+                    .list_properties(self.root)
                     .ok()?
                     .reply()
                     .ok()?
-                    .value32()
-                    .is_some_and(|mut atoms| atoms.any(|a| a == self.region));
+                    .atoms
+                    .contains(&self.region);
             Some(Capabilities { alpha, blur })
         }
         pub fn blur(&self, on: bool) -> Option<()> {

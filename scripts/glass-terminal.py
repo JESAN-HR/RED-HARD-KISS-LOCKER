@@ -23,7 +23,7 @@ def color(value):
 
 
 def commands():
-    term.feed_child(b"clear; ./target/release/rhk --help\npygmentize -f terminal256 -O style=monokai Cargo.toml\n")
+    term.feed_child(b"clear; pygmentize -f terminal256 -O style=monokai Cargo.toml\n./target/release/rhk --help\n")
     return False
 
 

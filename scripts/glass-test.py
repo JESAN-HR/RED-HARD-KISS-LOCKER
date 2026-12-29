@@ -12,7 +12,8 @@ from PIL import ImageGrab
 
 assert os.environ["RHK_COMPOSITOR_LAB"] == "1"
 mode = sys.argv[1]
-assert mode in ("x11", "wayland", "opaque")
+assert mode in ("x11", "wayland", "opaque", "kwin", "kwin-x11")
+managed = mode in ("wayland", "kwin", "kwin-x11")
 out = Path(".tools")
 children = []
 
@@ -64,10 +65,41 @@ background-color=0xff15151f
                  "-S", "rhk-test", "--config=" + str(ini), "--log=" + str(out.resolve() / "weston.log"))
     time.sleep(2)
     assert proc.poll() is None, "see .tools/weston.log"
-    win = re.search(r"window id (\d+)", (out / "weston.log").read_text()).group(1)
+    win = re.findall(r"window id (\d+)", (out / "weston.log").read_text())[-1]
     x("windowmove", win, 0, 0, "windowfocus", win)
     env = dict(os.environ, WAYLAND_DISPLAY="rhk-test", GDK_BACKEND="wayland", XDG_SESSION_TYPE="wayland")
     del env["DISPLAY"]  # Both clients must use native Wayland, with no XWayland path.
+    return env
+
+
+def kwin(home):
+    # A nested compositor with its own private session bus and no service activation.
+    config = home / "bus.conf"
+    config.write_text(f"""<busconfig><type>session</type><listen>unix:path={home}/bus</listen>
+<policy context="default"><allow send_destination="*"/><allow receive_sender="*"/>
+<allow own="*"/></policy></busconfig>""")
+    bus = start("dbus-daemon", "--config-file=" + str(config), "--print-address=1", "--nofork",
+                stdout=subprocess.PIPE, text=True)
+    os.environ["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
+    assert os.environ["DBUS_SESSION_BUS_ADDRESS"].startswith("unix:")
+    (home / "kwinrc").write_text("[Plugins]\nblurEnabled=true\n[Compositing]\nBackend=OpenGL\n")
+    if mode == "kwin-x11":
+        proc = start("kwin_x11", env=dict(os.environ, KWIN_COMPOSE="O2", XDG_SESSION_TYPE="x11"))
+        time.sleep(3)
+        assert proc.poll() is None
+        supported = subprocess.check_output(["xprop", "-root", "_KDE_NET_WM_BLUR_BEHIND_REGION"], text=True)
+        print("X11 blur capability", supported.strip())
+        return os.environ.copy()
+    proc = start("kwin_wayland", "--x11-display", os.environ["DISPLAY"], "--width", "1280",
+                 "--height", "880", "-s", "rhk-test", "--no-lockscreen", "--no-global-shortcuts",
+                 "--no-kactivities", env=dict(os.environ, KWIN_COMPOSE="O2"))
+    time.sleep(3)
+    assert proc.poll() is None
+    tree = subprocess.check_output(["xwininfo", "-root", "-tree"], text=True)
+    win = re.search(r"(0x[0-9a-f]+).*1280x880", tree).group(1)
+    x("windowmove", win, 0, 0, "windowfocus", win)
+    env = dict(os.environ, WAYLAND_DISPLAY="rhk-test", GDK_BACKEND="wayland", XDG_SESSION_TYPE="wayland")
+    del env["DISPLAY"]
     return env
 
 
@@ -76,12 +108,12 @@ def locate():
     proc = start("target/release/red-hard-kiss-locker", env=clients)
     time.sleep(1.6)
     assert proc.poll() is None
-    if mode != "wayland":
+    if not managed:
         win = x("search", "--name", "^RED-HARD-KISS-LOCKER$").splitlines()[0]
         dx, dy = 140, 94
         x("windowmove", win, dx, dy, "windowfocus", win)
     else:
-        # Locate the fixed crimson navigation button in Weston's positioned window.
+        # Locate the fixed crimson navigation button in the positioned window.
         im = capture()
         pixels = im.load()
         for b in range(165, 430):
@@ -134,8 +166,9 @@ with tempfile.TemporaryDirectory() as path:
     pref = home / "red-hard-kiss-locker/appearance.json"
     try:
         clients = os.environ.copy()
-        if mode == "wayland":
-            clients = weston(home)
+        if managed:
+            clients = kwin(home) if mode.startswith("kwin") else weston(home)
+            desktop = capture()
         elif mode == "x11":
             compositor = start("xcompmgr", "-n")
             time.sleep(.4)
@@ -150,6 +183,34 @@ with tempfile.TemporaryDirectory() as path:
         expect(idle, 100 if mode == "opaque" else 85)
         click(944, 52)
         capture("toolbar")
+        has_blur = False
+        if mode.startswith("kwin"):
+            slide(30)
+            clear = capture("before")
+            click(924, 304)
+            time.sleep(1.7)
+            if mode == "kwin-x11":
+                win = x("search", "--name", "^RED-HARD-KISS-LOCKER$").splitlines()[0]
+                print("Window blur request", subprocess.check_output(
+                    ["xprop", "-id", win, "_KDE_NET_WM_BLUR_BEHIND_REGION"], text=True).strip())
+            blurred = capture("blur")
+            if json.loads(pref.read_text())["blur"]:
+                has_blur = True
+                # Count sharp edges in terminal lettering. Ignore the compositor's
+                # low-amplitude grain, which is also present on a plain blurred surface.
+                def detail(im):
+                    return sum(abs(sample(im, i, j)[0] - sample(im, i+1, j)[0]) > 15
+                               for i in range(251, 743) for j in range(503, 640))
+                print("Sharp background edges before and after blur", detail(clear), detail(blurred))
+                assert detail(clear) > 100 and detail(blurred) < detail(clear) * .1
+                assert sample(clear, 30, 185) == sample(blurred, 30, 185)
+                click(924, 304)
+                time.sleep(1.7)
+                assert not json.loads(pref.read_text())["blur"]
+                assert detail(capture()) > .9 * detail(clear)
+                print("PASS", mode, "native background blur and restoration")
+            else:
+                print("SKIP", mode, "blur unavailable from this compositor")
         for n in (30, 50, 70, 85, 100):
             slide(n)
             im = capture(n)
@@ -158,12 +219,20 @@ with tempfile.TemporaryDirectory() as path:
             assert sample(im, 30, 185) == sample(idle, 30, 185) == (202, 29, 62)
             assert sample(im, 281, 341) == sample(idle, 281, 341)
         print("PASS", mode, "live slider and control colors")
+        # Observe the background *before* releasing the mouse.
+        x("mousemove", dx+931, dy+226, "mousedown", 1)
+        time.sleep(.16)
+        x("mousemove", dx+682, dy+226)
+        time.sleep(.35)
+        expect(ImageGrab.grab(), 100 if mode == "opaque" else 20)
+        x("mouseup", 1)
+        time.sleep(.35)
         slide(20)
         expect(capture(), 100 if mode == "opaque" else 20)
         click(923, 163)  # Glass Mode
         expect(capture(), 100)
         assert not json.loads(pref.read_text())["glass"]
-        click(800, 373)  # reset
+        click(800, 347 if has_blur else 373)  # reset
         assert json.loads(pref.read_text()) == dict(dark=True, glass=True, opacity=85, blur=False)
         expect(capture(), 100 if mode == "opaque" else 85)
         slide(30)
@@ -177,6 +246,29 @@ with tempfile.TemporaryDirectory() as path:
         expect(capture(), 100 if mode == "opaque" else 30)
         print("PASS", mode, "minimum, disable, reset and restored preference")
         # Only sample pixels in memory from now on. Never save a credential view.
+        if has_blur and mode == "kwin-x11":
+            win = x("search", "--name", "^RED-HARD-KISS-LOCKER$").splitlines()[0]
+            def requested():
+                return "(CARDINAL)" in subprocess.check_output(
+                    ["xprop", "-id", win, "_KDE_NET_WM_BLUR_BEHIND_REGION"], text=True)
+            click(944, 52)
+            click(924, 304)
+            time.sleep(1.8)
+            assert requested()
+            click(813, 606)
+            click(332, 349)
+            time.sleep(1.8)
+            assert not requested()
+            expect(capture(), 100)
+            click(80, 184)
+            time.sleep(1.8)
+            assert requested()
+            click(944, 52)
+            click(924, 304)
+            time.sleep(1.8)
+            click(813, 606)
+            assert not requested()
+            print("PASS blur suspended during password setup, restored on exit")
         click(332, 349)  # launcher setup
         form = capture()
         expect(form, 100)
@@ -206,16 +298,23 @@ with tempfile.TemporaryDirectory() as path:
         expect(capture(), 100)
         # A real outside click must reach the other window and trigger focus lock.
         x("mousemove", 1210, 842, "click", 1)
-        if mode != "wayland":  # plain Xvfb has no focus-follows-click window manager
+        if not managed:  # plain Xvfb has no focus-follows-click window manager
             x("windowfocus", x("search", "--name", "^Local terminal$").splitlines()[0])
         time.sleep(.6)
         assert (home / "background-click").is_file()
         assert locker.poll() is None
-        if mode == "wayland":
-            # Weston raises the terminal, so return to the locker via Alt+Tab.
-            x("key", "alt+Tab")
-            time.sleep(.6)
-        assert_color(sample(capture()), expected)
+        if managed:
+            # The compositor raises the terminal. Close this disposable test client to
+            # expose the locker's surface over the previously sampled desktop.
+            terminal.terminate()
+            terminal.wait(timeout=8)
+            time.sleep(.8)
+            under = desktop
+            resumed = capture()
+            expect(resumed, 30)
+            assert sample(resumed, 30, 185) == (202, 29, 62)
+        else:
+            assert_color(sample(capture()), expected)
         print("PASS", mode, "no click-through, positive outside click and focus loss")
         if mode == "x11":
             compositor.terminate()

@@ -4,7 +4,7 @@
 
 ## Revision and environment
 
-Implementation commit `0752481` on local main, based on the initial `7888732`. Documentation, sanitized evidence and the review allowlist follow in the handoff. Build outputs and local tool downloads are ignored. No changes pushed.
+The glass interface builds on `1a1799a`, following the original Rust implementation in `0752481` and handoff in `125ac3c`. The current working tree includes the validation and review changes. Build outputs and local tool downloads are ignored.
 
 - Ubuntu 26.04.1 x86-64 host, kernel 7.0.0-38-generic, 8 logical CPUs and about 7 GiB RAM. Rust/Cargo 1.101.0, GCC 15.2.0. Native Linux GUI driven under Xvfb. QEMU 10.2.1 TCG booted a network-free Ubuntu 7.0.0-14-generic guest with minimal BusyBox initramfs, no host mounts and a synthetic guest UID.
 - Windows GNU x86-64 target with MinGW-w64 GCC 13.2, no Windows runtime. Android Studio SDK, JDK 17.0.20.1, Gradle 8.11.1, AGP 8.9.3, Kotlin 2.2.10, API 35, NDK r27c. Android 35 x86-64 AOSP software emulator, no KVM, no physical devices.
@@ -12,10 +12,40 @@ Implementation commit `0752481` on local main, based on the initial `7888732`. D
 
 The project-local ignored tool and build caches are retained for offline work. They occupy several GiB and are excluded from every handoff archive. See [architecture](docs/ARCHITECTURE.md), [format](docs/VAULT-FORMAT.md) and [platforms and references](docs/PLATFORMS.md). Core files are crates/locker/src/{vault,storage,launcher,lib}.rs. The CLI is main.rs in that crate. The native desktop and Android bridge are crates/desktop and crates/bridge. Android UI and Keystore code are under android/app/src/main. Policy previews live in platform. Scripts contain every automated trial.
 
+## Glass interface validation
+
+Desktop builds use the native eframe viewport, an alpha-capable framebuffer and a single adjustable charcoal or warm white background. The toolbar offers Glass Mode, 20–100% opacity, an optional native blur request and reset to 85%. All action forms force full opacity and disable blur. Local display preferences are independent of credentials and launcher policy. Android draws translucent Material surfaces over app-owned colors inside its secure window.
+
+### Real desktop captures
+
+Each link opens an unedited 1280 × 880 capture of a live locker window over a separate VTE terminal in an isolated display. The terminal showed the repository Cargo manifest and CLI help. Both Wayland clients ran without DISPLAY. The slider was operated in the same running process for each series. These images have blur off so the effect of opacity is visible.
+
+| Desktop session | 30% | 50% | 70% | 85% | 100% |
+|---|---|---|---|---|---|
+| X11 · xcompmgr 1.1.8 | [30%](docs/evidence/glass/x11-30.png) | [50%](docs/evidence/glass/x11-50.png) | [70%](docs/evidence/glass/x11-70.png) | [85%](docs/evidence/glass/x11-85.png) | [100%](docs/evidence/glass/x11-100.png) |
+| X11 · KWin 6.6.4 | [30%](docs/evidence/glass/kwin-x11-30.png) | [50%](docs/evidence/glass/kwin-x11-50.png) | [70%](docs/evidence/glass/kwin-x11-70.png) | [85%](docs/evidence/glass/kwin-x11-85.png) | [100%](docs/evidence/glass/kwin-x11-100.png) |
+| Wayland · Weston 14.0.2 | [30%](docs/evidence/glass/wayland-30.png) | [50%](docs/evidence/glass/wayland-50.png) | [70%](docs/evidence/glass/wayland-70.png) | [85%](docs/evidence/glass/wayland-85.png) | [100%](docs/evidence/glass/wayland-100.png) |
+| Wayland · KWin 6.6.7 | [30%](docs/evidence/glass/kwin-30.png) | [50%](docs/evidence/glass/kwin-50.png) | [70%](docs/evidence/glass/kwin-70.png) | [85%](docs/evidence/glass/kwin-85.png) | [100%](docs/evidence/glass/kwin-100.png) |
+
+[Default view](docs/evidence/glass/x11-idle.png) · [30% before blur](docs/evidence/glass/kwin-x11-before.png) · [30% with KWin blur](docs/evidence/glass/kwin-x11-blur.png) · [Compact opaque fallback](docs/evidence/glass/fallback-compact.png)
+
+### Observed behavior and limits
+
+- **PASS on four Linux sessions.** Sampled background RGB values over terminal color (69, 38, 92) were (55, 34, 73), (45, 31, 61), (36, 27, 47), (29, 26, 39) and (22, 23, 29) in slider order. Each matched alpha blending within three levels per channel. The tests also sampled the 20% endpoint before releasing the pointer, compared navigation and primary button pixels, turned Glass Mode off, reset it, restarted at 30% and verified restoration. [Test transcript](docs/evidence/glass.txt)
+- **PASS for opacity and input safety.** Password setup and one-time recovery-key display remained opaque. The terminal changed color behind the key display and became visible again on leaving the form. The stored preference stayed at 30%. Blank-area clicks did not reach the terminal. A positive outside click did reach it and interrupted authentication. Sensitive views were sampled in memory and excluded from the screenshot set. Rust tests check the opening, display and dismissal states of all twelve action variants.
+- **PASS for KWin X11 blur.** The correct capability indicator was the root window's KDE property. The native request on the locker was verified using xprop. In a region of visible terminal text, adjacent red-channel steps greater than 15 fell from 1,440 to zero. The text detail returned after disabling blur. The property disappeared during password setup and returned after dismissal. The test excludes small fluctuations from the compositor's grain.
+- **PASS for opaque fallback.** With plain Xvfb, every setting rendered (22, 23, 29). Stopping xcompmgr during a run also restored opacity. A process started without compositing needs a restart to obtain a new alpha-capable surface. The lab used software rendering. Mesa and the nested window managers reported missing GPU or unrelated desktop services. The KWin X11 session also logged a compositor cleanup warning after the tests.
+- **Unsupported in the tested sessions.** xcompmgr and Weston have no native KDE blur here. Nested KWin Wayland fell back to a software backend and did not offer the blur protocol. The Wayland blur implementation still needs an advertising compositor. No static wallpaper, simulated desktop capture or input passthrough is used by the app.
+- **Windows and Android.** Windows GNU x86-64 strict Clippy and release cross-build passed. DWM transparency, transient backdrop, Windows Hello and input behavior require an actual Windows desktop. The Android build, lint, three JVM tests, manifest, signature, native libraries and alignment checks passed. The APK requests neither INTERNET nor SYSTEM_ALERT_WINDOW. The new Compose visuals, keyboard, biometric prompt and lifecycle behavior have no device-level visual verification.
+- **Regression checks.** Both `scripts/test-ui.sh` and `scripts/test-ui.sh glass` passed the launcher cancel, wrong and correct password paths, vault list, byte-identical export, theme switching and marker scan. The minimum 415 × 490 view was inspected. [UI output](docs/evidence/xvfb.txt) · [Reproduction commands and platform sources](docs/PLATFORMS.md#window-effects-and-compositor-tests)
+
+This pass reran the application, build, portable reinstall and packaging checks. The privileged VM, Android emulator-native and CLI network trace results below are retained baseline evidence. No new enforcement or cryptographic changes were made.
+
 ## Feature status
 
 | Area | Linux | Windows | Android |
 |---|---|---|---|
+| Glass interface | verified on X11 and Wayland, native blur verified on KWin X11 | cross-built, runtime untested | in-app theme built, UI untested |
 | Launcher | verified — GUI cancel, deny, allow and direct bypass | implemented but untested — x64 package | implemented but untested — personal package launcher |
 | Vault and offline recovery | verified — CLI, GUI subset and Rust tests | implemented but untested — shared Rust | partial — Rust bridge and Kotlin logic, see evidence |
 | Backup, restore and rotation | verified — Rust integration tests | implemented but untested | implemented but untested — private copy and SAF |
@@ -32,7 +62,7 @@ A vault is a separate file. Removing preferences or installing another launcher 
 
 ## Reproduction and outcomes
 
-From the repository root, source `. scripts/env.sh` if using the local tool cache. Run `scripts/check.sh` for formatting, strict Clippy, release workspace tests, production build and demo. Result **PASS**. Seven Rust tests passed, zero failed or ignored. Cases overlap acceptance IDs, so the rows below are not additive. The Android host suite has two separate JUnit cases. One Rust bridge case also passed as a native executable on the Android 35 x86-64 emulator. The Xvfb script uses actual window events. See [Rust output](docs/evidence/rust.txt).
+From the repository root, source `. scripts/env.sh` if using the local tool cache. Run `scripts/check.sh` for formatting, strict Clippy, release workspace tests, production build and demo. Result **PASS**. Ten Rust tests passed, zero failed or ignored. Cases overlap acceptance IDs, so the rows below are not additive. The Android host suite has three JUnit cases. One Rust bridge case also passed as a native executable on the Android 35 x86-64 emulator. The Xvfb script uses actual window events. See [Rust output](docs/evidence/rust.txt).
 
 | ID | Reproduce and expect | Observed outcome |
 |---|---|---|
@@ -46,13 +76,13 @@ From the repository root, source `. scripts/env.sh` if using the local tool cach
 | A8 | Run `strace -f -qq -e trace=network -e signal=none -o /tmp/rhk-network.trace target/release/rhk demo` in an isolated environment. Run the A3 test, UI script and `scripts/verify-apk.sh`. | **PASS** zero network syscall lines in the CLI trial, no synthetic secrets in sampled profile or vault, private Unix export permissions and expected directory count. APK has no INTERNET. No full GUI, provider or OS memory/log audit. [Trace](docs/evidence/offline.txt) · [APK](docs/evidence/apk.txt) |
 | A9 | Run `scripts/test-vm.sh` per [platform setup](docs/PLATFORMS.md). Preview unchanged, deny absent approval and guest changes, allow shell and unaffected copy, restore exact permissions, remove script and roll back independently. | **PASS** within the sample VM. The unprivileged shell, owner and control copy remained usable. Separate real OS login, emergency functions, Windows and managed Android trials **SKIP**. [Transcript](docs/evidence/linux-vm.txt) |
 
-Android build commands are in [platforms](docs/PLATFORMS.md). The last offline Gradle unit test, lint and assemble invocation succeeded. The disposable AOSP emulator ran the native Rust test through ADB using `RHK_TEST_EMULATOR=emulator-5582 scripts/android-core-test.sh`. It did not report a completed boot in the trial window and the package service was unavailable at the probe. **SKIP** APK installation, Compose interaction, real SAF, on-device JNI calls from Kotlin and hardware trials. Both Kotlin tests passed. The forced lint rerun reported no issues. Gradle warned about SDK metadata schema skew and skipping redundant symbol stripping. Rust release libraries were already stripped. [Android evidence](docs/evidence/android.txt) separates host, emulator and hardware results.
+Android build commands are in [platforms](docs/PLATFORMS.md). The last offline Gradle unit test, lint and assemble invocation succeeded. The disposable AOSP emulator ran the native Rust test through ADB using `RHK_TEST_EMULATOR=emulator-5582 scripts/android-core-test.sh`. It did not report a completed boot in the trial window and the package service was unavailable at the probe. **SKIP** APK installation, Compose interaction, real SAF, on-device JNI calls from Kotlin and hardware trials. All three Kotlin tests passed. The lint report had no issues. Gradle warned about SDK metadata schema skew. Rust release libraries were already stripped. [Android evidence](docs/evidence/android.txt) separates host, emulator and hardware results.
 
 ## Packages and short demo
 
 In the working tree run `./target/release/rhk demo`. For a fresh build run `./scripts/demo.sh` after prefetch. The temporary demo authenticates a harmless program, imports a binary sample, drops its password and vault handle, recovers and compares bytes. The [README](README.md) provides a five-minute interactive walkthrough.
 
-Run `(cd dist && sha256sum -c SHA256SUMS)`. A final binary comparison caught a different build of the CLI in the initial Linux tarball. The tarball was rebuilt from the checked workspace, the install and recovery trial repeated, and both desktop archives and the APK compared byte for byte with the final outputs. Portable archives include available crate notices. These are local review builds. SHA-256 detects changed bytes, not publisher identity.
+Run `(cd dist && sha256sum -c SHA256SUMS)`. Both desktop archives contain binaries byte-identical to their final release builds plus the Lato font license and available crate notices. The APK matches the checked Gradle output. The Linux portable install, removal, reinstall and recovery trial passed again. These are local review builds. SHA-256 checks file integrity. It cannot establish publisher identity.
 
 | Output in dist | Signing and use |
 |---|---|
@@ -62,17 +92,19 @@ Run `(cd dist && sha256sum -c SHA256SUMS)`. A final binary comparison caught a d
 
 
 ```text
-b594ad236349f1a070c3836ccacb3e495dc7c5ee05aac1268998dcc91533be9a  RED-HARD-KISS-LOCKER-android-debug.apk
-3b3d94f8969530e299ad0b3267df8800c7a4991509daec5af6cdb9091f1c3477  RED-HARD-KISS-LOCKER-linux-x86_64.tar.gz
-7b08ae88368d139bb5aecc5176de3b8e629486125f01ed9f46b23c16b1296415  RED-HARD-KISS-LOCKER-windows-x86_64.zip
+a5174c33a2b412ddc8944eaf5218611ca643f0461258424323747c3643e4dba2  RED-HARD-KISS-LOCKER-android-debug.apk
+1249d66f6ce230a833beb28f189b7709d179491ef48c01d3649159252b2c7297  RED-HARD-KISS-LOCKER-linux-x86_64.tar.gz
+dc844da0f025bb4dc20409b273d32faaff7023454dfbc1c2863c8b617e333fa6  RED-HARD-KISS-LOCKER-windows-x86_64.zip
 ```
 
 ## Self-review and security findings
 
-Reviewed the staged source and build inputs, password and recovery data flow, file format and path handling, settings, policy scope, Kotlin lifecycle, artifacts, launcher arguments and user-facing claims. Ran Git whitespace checks and inspected actual Xvfb screenshots. The distinction between a credential gate, executable access and file confidentiality is intentional.
+Reviewed the source and build inputs, password and recovery data flow, file format and path handling, settings, policy scope, Kotlin lifecycle, artifacts, launcher arguments and user-facing claims. Ran Git whitespace checks and inspected actual Xvfb screenshots. The distinction between a credential gate, executable access and file confidentiality is intentional.
 
 | Priority | Finding and action |
 |---|---|
+| Medium | Appearance persistence now refuses unrelated, malformed, oversized and symlinked files. The review also caught a text collision with the onboarding seal and incorrect KWin capability detection. A bounded text area and the root-property probe fixed these issues. Only visual preferences are persisted. A user-controlled, trusted config directory is still required. |
+| Medium | The transparency setting provides no screen-capture protection. The display code does not authorize operations or weaken focus locking. An unrelated application or desktop notification may still be visible through an idle window. Use opaque mode for shared screens. |
 | High | Replacing credentials does not revoke a data key available through an older slot. Documented on screen and in recovery instructions. Migrate to a fresh vault following suspected compromise. No rollback protection. |
 | High | The first VM test launched via a root-started setpriv dispatcher and returned success despite the ACL. Direct exec from an already unprivileged guest shell returned permission denied. The harness now starts that shell first and verifies exit 126, owner access, another copy and rollback. The privileged result remains unexplained. Do not extend enforcement beyond the fixture. |
 | High | Debuggable Android and unsigned desktop packages are unsuitable for sensitive deployment. AppLocker simulation has no enforcement path. A managed Android controller and direct interception in personal mode are absent. No privileged changes were made to the host. |

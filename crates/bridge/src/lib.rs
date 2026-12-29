@@ -9,22 +9,40 @@ use locker::{Error, Result, Vault, launcher::Launcher, recovery_key};
 use std::path::Path;
 use zeroize::Zeroizing;
 
-fn execute(dir: &Path, op: &str, arg: &str, secret: &str, other: &str) -> Result<String> {
+fn execute(stage: &Path, op: &str, arg: &str, secret: &str, other: &str) -> Result<String> {
+    // Only the owner publishes a candidate, after rechecking cancellation.
+    let id = stage
+        .file_name()
+        .and_then(|s| s.to_str())
+        .and_then(|s| s.strip_prefix(".work-"))
+        .ok_or(Error::Selection)?;
+    if id.len() != 36
+        || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+        || !stage.symlink_metadata()?.is_dir()
+    {
+        return Err(Error::Selection);
+    }
+    let dir = stage.parent().ok_or(Error::Selection)?;
     let profile = dir.join("launcher.json");
+    let candidate = stage.join("vault.rhk");
     let vault = dir.join("vault.rhk");
-    let incoming = dir.join("incoming");
-    let outgoing = dir.join("outgoing");
+    let incoming = stage.join("incoming");
+    let outgoing = stage.join("outgoing");
     let (rec, op) = op
         .strip_prefix("recover/")
         .map_or((false, op), |op| (true, op));
     match op {
         "issue" => return Ok(recovery_key()?.to_string()),
-        "setup" => Launcher::new(secret)?.save(&profile, false)?,
+        "setup" => Launcher::new(secret)?.save(&stage.join("launcher.json"), false)?,
         "authorize" => Launcher::load(&profile)?.verify(secret)?,
-        "create" => Vault::create(&vault, secret, other)?,
-        "restore" => Vault::open(&incoming, secret, rec)?.backup(&vault)?,
+        "create" => Vault::create(&candidate, secret, other)?,
+        "restore" => Vault::open(&incoming, secret, rec)?.backup(&candidate)?,
         "list" | "import" | "export" | "backup" | "password" | "rotate" => {
             let mut v = Vault::open(&vault, secret, rec)?;
+            if matches!(op, "import" | "password" | "rotate") {
+                v.backup(&candidate)?;
+                v = Vault::open(&candidate, secret, rec)?;
+            }
             match op {
                 "list" => {
                     return serde_json::to_string(
@@ -83,18 +101,49 @@ mod tests {
     #[test]
     fn android_actions_share_rust_format() {
         let d = tempfile::tempdir().unwrap();
-        let root = d.path();
+        let dir = d.path();
+        let root = &dir.join(".work-00000000-0000-0000-0000-000000000001");
+        std::fs::create_dir(root).unwrap();
+        let commit = || std::fs::rename(root.join("vault.rhk"), dir.join("vault.rhk")).unwrap();
         let key = execute(root, "issue", "", "", "").unwrap();
         let pass = "synthetic secret";
         execute(root, "create", "", pass, &key).unwrap();
+        commit();
         std::fs::write(root.join("incoming"), b"sample").unwrap();
         execute(root, "recover/import", "sample.txt", &key, "").unwrap();
+        assert_eq!(execute(root, "list", "", pass, "").unwrap(), "[]");
+        commit();
         assert_eq!(
             execute(root, "list", "", pass, "").unwrap(),
             "[\"sample.txt\"]"
         );
         execute(root, "recover/export", "0", &key, "").unwrap();
         assert_eq!(std::fs::read(root.join("outgoing")).unwrap(), b"sample");
+        std::fs::remove_file(root.join("outgoing")).unwrap();
+        execute(root, "backup", "", pass, "").unwrap();
+        let backup = std::fs::read(root.join("outgoing")).unwrap();
+        assert_eq!(backup, std::fs::read(dir.join("vault.rhk")).unwrap());
+        std::fs::write(root.join("incoming"), &backup).unwrap();
+        execute(root, "recover/restore", "", &key, "").unwrap();
+        assert_eq!(backup, std::fs::read(root.join("vault.rhk")).unwrap());
+        std::fs::remove_file(root.join("vault.rhk")).unwrap();
+        execute(root, "password", "", pass, "another test phrase").unwrap();
+        assert_eq!(backup, std::fs::read(dir.join("vault.rhk")).unwrap());
+        commit();
+        assert!(execute(root, "list", "", pass, "").is_err());
+        let next = execute(root, "issue", "", "", "").unwrap();
+        execute(root, "recover/rotate", "", &key, &next).unwrap();
+        commit();
+        assert!(execute(root, "recover/list", "", &key, "").is_err());
+        assert_eq!(
+            execute(root, "recover/list", "", &next, "").unwrap(),
+            "[\"sample.txt\"]"
+        );
+        assert!(execute(dir, "issue", "", "", "").is_err());
+        execute(root, "setup", "", "separate fixture", "").unwrap();
+        std::fs::rename(root.join("launcher.json"), dir.join("launcher.json")).unwrap();
+        assert!(execute(root, "authorize", "", "another test phrase", "").is_err());
+        execute(root, "authorize", "", "separate fixture", "").unwrap();
         assert!(execute(root, "remove", "", pass, "").is_err());
         assert!(execute(root, "list", "", "wrong", "").is_err());
     }

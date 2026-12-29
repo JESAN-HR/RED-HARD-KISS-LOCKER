@@ -12,5 +12,5 @@ for spec in aarch64-linux-android:arm64-v8a x86_64-linux-android:x86_64; do
     export "CARGO_TARGET_${var//-/_}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
     cargo build --locked --offline -p locker-android --release --target "$target"
     mkdir -p "$dest"
-    cp "target/$target/release/liblocker_android.so" "$dest/"
+    cp "${CARGO_TARGET_DIR:-target}/$target/release/liblocker_android.so" "$dest/"
 done

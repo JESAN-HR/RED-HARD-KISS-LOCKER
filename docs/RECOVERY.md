@@ -9,3 +9,15 @@
 On Android, use a local Storage Access Framework provider. Choose a destination, then reauthenticate after returning from the picker. The app verifies the bytes read back. A provider may leave an empty or incomplete document on cancellation or failure. Keep the previous copy. Use Recovery → Start fresh or restore → Select retained encrypted vault, then enter the password or recovery key. This creates a separate app-private working copy. Re-select a document after reinstall. Private vaults, rules and device-bound keys can disappear at uninstall. Unlocking the list with biometrics does not replace the password for export or recovery. Enrollment changes, key invalidation or missing hardware require the original credentials.
 
 Two-of-three recovery is deferred. No share format is accepted. A split recovery key was considered but a reviewed library and complete mixed-set rejection and pairwise interoperability tests were not validated.
+
+## If a credential or data key may have leaked
+
+On a trusted desktop, open the original with a working credential. Choose **Recovery → Migrate to new vault**. Set a fresh path in a private local directory, choose a different passphrase and save the new recovery material separately. The new v1 file has a fresh identity, random data key and two new slots. Migration streams authenticated records through memory into encrypted staging. It unwraps both slots and compares the full authenticated record stream and file list on readback. No intermediate plaintext export is required. A successful migration leaves the original in place and closes the desktop session. Reopen the new file with each credential and test a disposable export before relying on it.
+
+Existing independent copies remain readable with their old credentials. Decide separately how to safeguard them. Ordinary password replacement and recovery rotation retain the original data key. On Android, use a verified encrypted backup for desktop migration. Restore the verified new vault to a fresh private copy.
+
+## Interrupted operations
+
+If a desktop lock coincides with publication, verify the destination and try the matching credentials before repeating an operation. On Android use **Vault → Verify & list files** with a valid credential to review a pending password or recovery change. Keep both sets until verified. If a change was interrupted, try the old credential or the other slot. Acknowledge the outcome before another rewrite.
+
+Selecting a provider can create an empty document before authentication. After an unverified export or backup, inspect only the new document in Files. It may contain plaintext or partial ciphertext. Keep the original and any previous backup. Remove only that new document if appropriate, acknowledge the warning and retry with a fresh destination. Provider caches and previously accepted bytes are outside the app's control.

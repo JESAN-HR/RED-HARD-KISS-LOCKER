@@ -1,6 +1,7 @@
 use crate::{
     Error, MEMORY, Result, calibrated_rounds, derive, random,
     storage::{source, stage},
+    work::checkpoint,
 };
 use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305 as Cipher,
@@ -138,6 +139,7 @@ fn begin(f: &mut File, h: &mut Header, k: &Key) -> Result<Encoder> {
     Ok(Encoder::new((&**k).into(), h[196..].into()))
 }
 fn emit(f: &mut File, enc: &mut Encoder, h: &Header, msg: &[u8]) -> Result<()> {
+    checkpoint(msg.len())?;
     f.write_all(
         &enc.encrypt_next(Payload { msg, aad: h })
             .map_err(|_| Error::Format)?,
@@ -166,6 +168,7 @@ fn walk(
     let mut dec = DecryptorBE32::<Cipher>::new((&**k).into(), h[196..].into());
     let mut buf = vec![0; FRAME + 16];
     let mut next = |n: usize| -> Result<Zeroizing<Vec<u8>>> {
+        checkpoint(n)?;
         f.read_exact(&mut buf[..n + 16])?;
         dec.decrypt_next(Payload {
             msg: &buf[..n + 16],
@@ -218,13 +221,17 @@ pub struct Vault {
 }
 
 impl Vault {
-    pub fn create(path: &Path, pass: &str, saved_key: &str) -> Result<()> {
+    fn fresh(pass: &str, saved_key: &str) -> Result<(Header, Key)> {
         let key = Zeroizing::new(random::<32>()?);
         let mut h = [0; HEAD];
         h[..8].copy_from_slice(MAGIC);
         h[8..24].copy_from_slice(&random::<16>()?);
         wrap(&mut h, &key, false, pass)?;
         wrap(&mut h, &key, true, saved_key)?;
+        Ok((h, key))
+    }
+    pub fn create(path: &Path, pass: &str, saved_key: &str) -> Result<()> {
+        let (mut h, key) = Self::fresh(pass, saved_key)?;
         stage(path, false, |out| {
             let enc = begin(out, &mut h, &key)?;
             finish(out, enc, &h)
@@ -331,7 +338,15 @@ impl Vault {
         let mut f = self.current(false)?;
         stage(dest, false, |out| {
             f.rewind()?;
-            std::io::copy(&mut f, out)?;
+            let mut buf = vec![0; FRAME];
+            loop {
+                let n = f.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                checkpoint(n)?;
+                out.write_all(&buf[..n])?;
+            }
             out.rewind()?;
             if read_header(out)? != self.header {
                 return Err(Error::Locked);
@@ -390,6 +405,46 @@ impl Vault {
         });
         Ok(())
     }
+    /// Make an independent v1 vault. Only authenticated ciphertext is staged.
+    /// Verify both slots and compare a complete readback before publication.
+    pub fn migrate(&mut self, dest: &Path, new_pass: &str, new_recovery: &str) -> Result<()> {
+        use sha2::{Digest, Sha256};
+        use subtle::ConstantTimeEq;
+        let mut src = self.current(false)?;
+        let (mut h, key) = Self::fresh(new_pass, new_recovery)?;
+        h[192..196].copy_from_slice(&self.header[192..196]);
+        stage(dest, false, |out| {
+            let mut original = Sha256::new();
+            let mut enc = begin(out, &mut h, &key)?;
+            let entries = walk(
+                &mut src,
+                &self.header,
+                self.key.as_ref().ok_or(Error::Locked)?,
+                |_, _, msg| {
+                    original.update(msg);
+                    emit(out, &mut enc, &h, msg)
+                },
+            )?;
+            finish(out, enc, &h)?;
+            checkpoint(0)?;
+            out.rewind()?;
+            let read = read_header(out)?;
+            let restored = unwrap_key(&read, false, new_pass)?;
+            let recovered = unwrap_key(&read, true, new_recovery)?;
+            if read != h || !bool::from(restored.as_slice().ct_eq(recovered.as_slice())) {
+                return Err(Error::Denied);
+            }
+            let mut copy = Sha256::new();
+            let verified = walk(out, &read, &recovered, |_, _, msg| {
+                copy.update(msg);
+                Ok(())
+            })?;
+            if entries != verified || original.finalize() != copy.finalize() {
+                return Err(Error::Denied);
+            }
+            self.active()
+        })
+    }
     pub fn change_password(&mut self, new: &str) -> Result<()> {
         self.rotate(new, false)
     }
@@ -427,6 +482,41 @@ impl Vault {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn verified_migration_is_independent_and_keeps_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        let old = recovery_key().unwrap();
+        let new = recovery_key().unwrap();
+        Vault::create(&path("original"), "original synthetic", &old).unwrap();
+        let mut v = Vault::open(&path("original"), &old, true).unwrap();
+        for (file, n) in [("empty", 0), ("multiple", FRAME * 2 + 7)] {
+            std::fs::write(path(file), vec![73; n]).unwrap();
+            v.import(&path(file)).unwrap();
+        }
+        let before = std::fs::read(path("original")).unwrap();
+        assert!(
+            v.migrate(&path("original"), "fresh synthetic", &new)
+                .is_err()
+        );
+        v.migrate(&path("copy"), "fresh synthetic", &new).unwrap();
+        assert_eq!(before, std::fs::read(path("original")).unwrap());
+        Vault::open(&path("original"), "original synthetic", false).unwrap();
+        assert!(Vault::open(&path("copy"), &old, true).is_err());
+        assert!(Vault::open(&path("copy"), "original synthetic", false).is_err());
+        Vault::open(&path("copy"), "fresh synthetic", false).unwrap();
+        let mut copy = Vault::open(&path("copy"), &new, true).unwrap();
+        assert_ne!(copy.key, v.key);
+        assert_eq!(copy.entries, v.entries);
+        for (i, file) in ["empty", "multiple"].iter().enumerate() {
+            let dest = path(&format!("check{i}"));
+            copy.export(i, &dest).unwrap();
+            assert_eq!(
+                std::fs::read(dest).unwrap(),
+                std::fs::read(path(file)).unwrap()
+            );
+        }
+    }
     #[test]
     fn a7_interrupted_rotation_and_disk_full() {
         let dir = tempfile::tempdir().unwrap();

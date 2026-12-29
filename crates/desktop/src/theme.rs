@@ -242,7 +242,7 @@ pub fn brand(ui: &mut Ui) {
 }
 pub fn nav(ui: &mut Ui, i: usize, label: &str, selected: bool, compact: bool) -> bool {
     let width = if compact {
-        [126., 80., 103., 95.][i]
+        [114., 67., 94., 89.][i]
     } else {
         ui.available_width()
     };
@@ -273,7 +273,7 @@ pub fn nav(ui: &mut Ui, i: usize, label: &str, selected: bool, compact: bool) ->
     } else {
         Color32::from_rgb(217, 217, 226)
     };
-    let c = r.left_center() + vec2(if compact { 17. } else { 23. }, 0.);
+    let c = r.left_center() + vec2(if compact { 14. } else { 23. }, 0.);
     let s = Stroke::new(1.6_f32, tint);
     match i {
         0 => {
@@ -319,7 +319,7 @@ pub fn nav(ui: &mut Ui, i: usize, label: &str, selected: bool, compact: bool) ->
         }
     }
     p.text(
-        c + vec2(if compact { 15. } else { 21. }, 0.),
+        c + vec2(if compact { 14. } else { 21. }, 0.),
         Align2::LEFT_CENTER,
         label,
         FontId::new(if compact { 14. } else { 15. }, bold()),

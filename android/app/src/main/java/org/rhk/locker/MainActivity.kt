@@ -3,6 +3,9 @@ package org.rhk.locker
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
@@ -27,21 +30,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import java.io.File
-import java.io.InputStream
-import java.security.MessageDigest
 import java.util.UUID
-import java.util.concurrent.Executors
+import androidx.activity.result.ActivityResultLauncher
 import org.json.JSONArray
 
 class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("local", MODE_PRIVATE) }
     private val bio by lazy { Biometrics(this) { current } }
-    private val worker = Executors.newSingleThreadExecutor()
+    private val owner = Owner(SystemClock::elapsedRealtime)
+    private var reviewedChange by mutableStateOf<String?>(null)
     private val timer = Handler(Looper.getMainLooper())
     private val expiry = Runnable { lock() }
-    private var generation = 0
     private var active = false
-    private var nextTry = 0L
     private var page by mutableIntStateOf(0)
     private var dark by mutableStateOf(true)
     private var glass by mutableStateOf(Glass())
@@ -60,16 +60,16 @@ class MainActivity : ComponentActivity() {
     private var names by mutableStateOf(listOf<String>())
     private var rules by mutableStateOf(setOf<String>())
     private var current by mutableStateOf("")
-    private var selected by mutableStateOf<Uri?>(null)
-    private var pending by mutableStateOf("")
-    private var index = 0
+    private var selection by mutableStateOf<Selection<Uri>?>(null)
+    private var pendingPick by mutableStateOf<Pick?>(null)
+    private var picker: ActivityResultLauncher<*>? = null
+    private val warning get() = File(noBackupFilesDir, "unverified-output")
+    private var incomplete by mutableStateOf(false)
     private var showApps by mutableStateOf(false)
     private val available by lazy {
         packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
             .map { it.activityInfo.packageName }.filter { it != packageName }.distinct().sorted()
     }
-    private val source = registerForActivityResult(OpenDocument()) { selected = it }
-    private val destination = registerForActivityResult(CreateDocument("application/octet-stream")) { selected = it }
     private val directory get() = File(noBackupFilesDir,current)
     private val enrolled get() = File(directory,"wrapped")
 
@@ -80,10 +80,8 @@ class MainActivity : ComponentActivity() {
         glass = Glass(prefs.getBoolean("glass",true), prefs.getInt("opacity",85).coerceIn(20,100))
         current = prefs.getString("current","") ?: ""
         rules = prefs.getStringSet("apps",emptySet())?.toSet().orEmpty()
-        noBackupFilesDir.listFiles()?.filter { it.isDirectory }?.forEach {
-            File(it,"incoming").delete()
-            File(it,"outgoing").delete()
-        }
+        val privateRoot = noBackupFilesDir
+        LocalWork.queue.execute { LocalWork.sweep(privateRoot) }
         setContent {
             val colors = if (dark) darkColorScheme(primary=Color(0xffff8097),
                 surface=Color(0xff22232a), background=Color(0xff16171d))
@@ -92,114 +90,218 @@ class MainActivity : ComponentActivity() {
                 val tones = if (dark) listOf(Color(0xff682039), Color(0xff191a20), Color(0xff39354b))
                     else listOf(Color(0xffffc1ce), Color(0xfff8f7f5), Color(0xffc7c5e4))
                 Box(Modifier.fillMaxSize().background(Brush.linearGradient(tones))
-                    .background(colors.background.copy(alpha=glass.alpha(sensitive)))) { Screen() }
+                    .background(colors.background.copy(alpha=glass.alpha(sensitive)))) {
+                    CompositionLocalProvider(LocalContentColor provides colors.onBackground) { Screen() }
+                }
             }
         }
     }
-    override fun onStart() { super.onStart(); active = true; onUserInteraction() }
+    override fun onStart() {
+        super.onStart()
+        active = true
+        incomplete = warning.exists()
+        rules = prefs.getStringSet("apps", emptySet())?.toSet().orEmpty()
+        onUserInteraction()
+    }
     override fun onUserInteraction() {
         super.onUserInteraction()
+        if (owner.expired()) lock()
+        owner.touch()
         timer.removeCallbacks(expiry)
         timer.postDelayed(expiry,120_000)
     }
-    override fun onStop() { active = false; lock(); super.onStop() }
-    override fun onDestroy() { timer.removeCallbacks(expiry); worker.shutdown(); super.onDestroy() }
-    private fun lock() {
-        generation++
+    override fun onStop() {
+        active = false
+        timer.removeCallbacks(expiry)
+        lock(keepPicker = true)
+        super.onStop()
+    }
+    override fun onDestroy() {
+        active = false
+        lock()
+        timer.removeCallbacks(expiry)
+        super.onDestroy()
+    }
+    private fun lock(keepPicker: Boolean = false) {
+        owner.invalidate()
+        reviewedChange=null
+        busy = false
         bio.cancel()
-        authenticating=false
+        authenticating = false
         pass=""; confirm=""; newPass=""; recovery=""; saved=false; names=emptyList()
-        selected=null; notice="Locked. Authenticate for each action."
+        selection = null
+        if (!keepPicker) {
+            pendingPick = null
+            picker?.unregister()
+            picker = null
+        }
+        incomplete = warning.exists()
+        notice="Locked. Authenticate for each action."
     }
     private fun choose(id: String) {
         lock()
         current=id
         prefs.edit { putString("current",id) }
     }
-    private fun digest(input: InputStream): ByteArray = input.use {
-        val hash = MessageDigest.getInstance("SHA-256")
-        val buf=ByteArray(65536)
-        while (true) {
-            val n=it.read(buf)
-            if (n<0) break
-            hash.update(buf,0,n)
+
+    private fun pick(command: String, item: Int = -1, suggested: String? = null) {
+        if (!active || busy || pendingPick != null) return
+        if (suggested != null && warning.exists()) {
+            incomplete=true
+            notice="Review the previous destination first."
+            return
         }
-        buf.fill(0)
-        hash.digest()
-    }
-    private fun transfer(file: File, uri: Uri) {
-        checkNotNull(contentResolver.openOutputStream(uri,"wt")).use { out ->
-            file.inputStream().use { it.copyTo(out) }
+        lock()
+        val request = Pick(current, command, item)
+        pendingPick = request
+        fun returned(uri: Uri?) {
+            if (pendingPick !== request) return
+            selection = request.resolve(pendingPick, current, uri)
+            pendingPick = null
+            picker?.unregister()
+            picker = null
+            notice = if (selection == null) "Selection cancelled." else "Enter your credential to confirm this selection."
         }
-        check(digest(file.inputStream()).contentEquals(digest(checkNotNull(contentResolver.openInputStream(uri)))))
+        runCatching {
+            if (suggested == null) {
+                val launcher = activityResultRegistry.register(request.id, OpenDocument(), ::returned)
+                picker = launcher
+                launcher.launch(arrayOf("*/*"))
+            } else {
+                val launcher = activityResultRegistry.register(request.id, CreateDocument("application/octet-stream"), ::returned)
+                picker = launcher
+                launcher.launch(suggested)
+            }
+        }.onFailure { returned(null) }
     }
 
-    private fun runAction(cmd: String, arg: String="", supplied: ByteArray?=null) {
-        if (!active || busy || android.os.SystemClock.elapsedRealtime()<nextTry) {
-            supplied?.fill(0); notice="Please wait before retrying."; return
+    // KTX edit(commit = true) discards the result. Only report success after a
+    // durable write, and restore the in-memory set if the disk write fails.
+    @android.annotation.SuppressLint("UseKtx")
+    private fun saveRules(previous: Set<String>, updated: Set<String>) {
+        if (!prefs.edit().putStringSet("apps", updated).commit()) {
+            prefs.edit { putStringSet("apps", previous) }
+            error("Rule storage unavailable")
+        }
+        rules=updated
+    }
+
+    private fun runAction(cmd: String, rule: RuleRequest? = null, supplied: ByteArray? = null,
+                          document: Selection<Uri>? = null) {
+        if (!active || busy || authenticating || pendingPick != null ||
+            !LocalWork.retry.ready(SystemClock.elapsedRealtime()) ||
+            (document != null && (selection !== document || document.vault != current))) {
+            supplied?.fill(0)
+            notice="Please wait or select the document again."
+            return
         }
         if ((cmd=="create" || cmd=="setup") && !validPass(pass,confirm) ||
             cmd=="password" && !validPass(newPass,confirm) ||
             (cmd=="create" || cmd=="rotate") && (!saved || recovery.isEmpty())) {
-            notice="Confirm a 12+ byte passphrase and save any new recovery key."; return
+            supplied?.fill(0)
+            notice="Confirm a 12+ byte passphrase and save any new recovery key."
+            return
         }
-        val token=generation
-        val uri=selected
-        val folder=when(cmd) {
+        val request = Request(current, cmd, document, rule, useKey && supplied == null)
+        val folder = when(cmd) {
             "create","restore" -> File(noBackupFilesDir,UUID.randomUUID().toString())
             "setup","authorize","issue" -> noBackupFilesDir
             else -> directory
         }
-        val op=operation(cmd,useKey && supplied==null)
         val input=supplied ?: pass.toByteArray()
         val other=when(cmd) { "password"->newPass; "create","rotate"->recovery; else->"" }.toByteArray()
-        val item=index
-        pass=""; confirm=""; newPass=""; busy=true; notice="Working locally…"
-        worker.execute {
-            val incoming=File(folder,"incoming")
-            val outgoing=File(folder,"outgoing")
-            val result=runCatching {
-                folder.mkdirs()
-                var argument=arg
-                if(cmd=="import" || cmd=="restore") {
-                    checkNotNull(uri)
-                    if(cmd=="import") {
-                        argument=contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
-                            check(it.moveToFirst()); it.getString(0)
-                        } ?: error("name")
-                    }
-                    check(incoming.createNewFile())
-                    checkNotNull(contentResolver.openInputStream(uri)).use { stream ->
-                        incoming.outputStream().use { stream.copyTo(it) }
-                    }
-                }
-                if(cmd=="export") argument=item.toString()
-                val response=checkNotNull(Native.call(folder.canonicalPath,op,argument,input,other))
-                if(cmd=="backup" || cmd=="export") transfer(outgoing,checkNotNull(uri))
-                response
+        val ticket = owner.begin()
+        val output = cmd == "backup" || cmd == "export"
+        pass=""; confirm=""; newPass=""; names=emptyList(); busy=true; notice="Working locally…"
+        selection=null
+        recovery=""; saved=false
+        LocalWork.queue.execute {
+            val commit = VaultCommit(folder) { dir ->
+                check(dir.isDirectory)
+                val fd=Os.open(dir.path, OsConstants.O_RDONLY, 0)
+                try { Os.fsync(fd) } finally { Os.close(fd) }
             }
-            input.fill(0); other.fill(0)
-            incoming.delete(); outgoing.delete()
+            val result = runCatching {
+                staged(folder, ticket, input, other) { stage ->
+                    check(LocalWork.retry.ready(SystemClock.elapsedRealtime()))
+                    val uri = request.selection?.uri
+                    var argument = ""
+                    if (cmd=="import" || cmd=="restore") {
+                        checkNotNull(uri)
+                        if(cmd=="import") {
+                            argument=ticket.providerCall {
+                                contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
+                                    check(it.moveToFirst()); it.getString(0)
+                                } ?: error("Missing display name")
+                            }
+                        }
+                        ticket.providerCall { checkNotNull(contentResolver.openInputStream(uri)) }.use { source ->
+                            File(stage,"incoming").outputStream().use { copyChecked(ticket,source,it) }
+                        }
+                    }
+                    if(cmd=="export") argument=checkNotNull(request.selection).index.toString()
+                    val mutating = cmd in setOf("password","rotate","import")
+                    if (mutating && commit.result() != null) error("Review previous change first")
+                    ticket.checkActive()
+                    val response = checkNotNull(Native.call(stage.canonicalPath,
+                        operation(cmd,request.recovery),argument,input,other))
+                    ticket.checkActive()
+                    if (mutating || cmd in setOf("create","restore","setup")) {
+                        commit.commit(ticket, stage, cmd)
+                    }
+                    if (output) {
+                        checkNotNull(uri)
+                        // CreateDocument returns a new file. Never reuse a failed destination.
+                        publishNew(ticket, warning, File(stage,"outgoing"),
+                            { checkNotNull(contentResolver.openOutputStream(uri,"wt")) },
+                            { checkNotNull(contentResolver.openInputStream(uri)) })
+                    }
+                    ticket.checkActive()
+                    response to if (cmd == "list") commit.result() else null
+                }
+            }
+            if (result.isFailure && ticket.live) {
+                LocalWork.retry.failed(SystemClock.elapsedRealtime())
+            }
             runOnUiThread {
+                if (!active || !owner.finish(ticket) || request.vault != current) return@runOnUiThread
                 busy=false
-                if (!active || token!=generation) return@runOnUiThread
+                incomplete=warning.exists()
                 result.onFailure {
-                    nextTry=android.os.SystemClock.elapsedRealtime()+1500
-                    notice="Action failed. Check credentials, selection and space. A provider may retain an incomplete copy."
-                }.onSuccess { response ->
-                    selected=null
+                    notice = when {
+                        output -> "Output unverified. Check only the new document. Retry with a new destination."
+                        cmd in setOf("password","rotate","import") -> "Action failed. Verify & list to review any previous change. Check credentials and space."
+                        else -> "Action failed. Check credentials, selection and space."
+                    }
+                }.onSuccess { (response,receipt) ->
                     notice="Complete. Vault locked."
                     when(cmd) {
                         "issue" -> { recovery=response; saved=false; notice="Save this key separately." }
                         "create","restore" -> { choose(folder.name); page=1; notice="Private copy ready. Save an external encrypted backup." }
-                        "list" -> { val list=JSONArray(response); names=List(list.length()) { list.getString(it) } }
-                        "authorize" -> {
-                            if (rules.contains(arg)) runCatching {
-                                startActivity(checkNotNull(packageManager.getLaunchIntentForPackage(arg)))
-                            }.onFailure { notice="Application unavailable." }
+                        "list" -> {
+                            val list=JSONArray(response)
+                            names=List(list.length()) { list.getString(it) }
+                            if (receipt != null) {
+                                reviewedChange = receipt
+                            }
                         }
-                        "password" -> { runCatching { bio.forget() }; enrolled.delete() }
-                        "rotate" -> { recovery=""; saved=false }
+                        "authorize" -> runCatching {
+                            val latest = prefs.getStringSet("apps",emptySet())?.toSet().orEmpty()
+                            applyRule(ticket,checkNotNull(request.rule),response=="OK",latest,
+                                { updated ->
+                                    saveRules(latest,updated)
+                                    notice="Launcher rule updated."
+                                },
+                                { pkg ->
+                                    startActivity(checkNotNull(packageManager.getLaunchIntentForPackage(pkg)))
+                                    notice="Launch requested."
+                                })
+                        }.onFailure { notice="Application unavailable or rule changed. Authenticate again." }
+                        "setup" -> notice="Launcher ready."
+                        "password","rotate" -> {
+                            if (cmd=="password") runCatching { bio.forget() }
+                            notice="Credential changed. Verify & list before the next change. Old backups keep old credentials."
+                        }
                     }
                 }
             }
@@ -211,12 +313,14 @@ class MainActivity : ComponentActivity() {
         val fill = MaterialTheme.colorScheme.surface
         OutlinedTextField(value,change,Modifier.fillMaxWidth().onFocusChanged {
             if (it.isFocused) focusedEntry = id else if (focusedEntry === id) focusedEntry = null
-        },singleLine=true,
+        },enabled=!busy && !authenticating,singleLine=true,
             colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=fill,unfocusedContainerColor=fill),
             label={ Text(title) },visualTransformation=PasswordVisualTransformation())
     }
     @Composable private fun Act(label:String,action:()->Unit) {
-        Button(onClick=action,enabled=!busy) { Text(label) }
+        Button(onClick=action, enabled=!busy && !authenticating && pendingPick==null,
+            colors=ButtonDefaults.buttonColors(containerColor=Color(0xffca1d3e), contentColor=Color.White)
+        ) { Text(label) }
     }
     @Composable private fun KeyIssue() {
         if (recovery.isEmpty()) Act("Generate offline key") { runAction("issue") }
@@ -232,7 +336,7 @@ class MainActivity : ComponentActivity() {
     }
     @Composable private fun Actions() {
         Text("Launcher lock",style=MaterialTheme.typography.titleLarge)
-        Text("Direct launch bypasses these rules. Existing sessions, notifications and data stay accessible.")
+        Text("Authenticate for each edit or launch. Direct launches bypass this launcher. Removing it removes this gate. Existing sessions and notifications stay accessible.")
         Entry("Separate launcher passphrase",pass){pass=it}
         if(!File(noBackupFilesDir,"launcher.json").exists()){
             Entry("Confirm launcher passphrase",confirm){confirm=it}
@@ -242,11 +346,11 @@ class MainActivity : ComponentActivity() {
             for (pkg in if(showApps) available else rules.sorted()) {
                 Text(pkg)
                 Row {
-                    if(pkg in rules) Act("Launch"){runAction("authorize",pkg)}
-                    TextButton(onClick={
-                        rules=if(pkg in rules) rules-pkg else rules+pkg
-                        prefs.edit { putStringSet("apps",rules) }
-                    }){Text(if(pkg in rules)"Remove" else "Add launcher lock")}
+                    if(pkg in rules) Act("Launch"){runAction("authorize",RuleRequest(pkg,Rule.LAUNCH))}
+                    val edit = if (pkg in rules) Rule.REMOVE else Rule.ADD
+                    TextButton(enabled=!busy && !authenticating,onClick={
+                        runAction("authorize",RuleRequest(pkg,edit))
+                    }){Text(if(edit==Rule.REMOVE)"Remove" else "Add launcher lock")}
                 }
             }
         }
@@ -259,25 +363,26 @@ class MainActivity : ComponentActivity() {
             Entry("New passphrase",pass){pass=it}
             Entry("Confirm",confirm){confirm=it}
             Act("Create private vault"){runAction("create")}
-            Act("Select retained encrypted vault"){pending="restore";source.launch(arrayOf("*/*"))}
+            Act("Select retained encrypted vault"){pick("restore")}
         } else {
             Credentials()
             Act("Verify & list files"){runAction("list")}
-            Act("Select file to import"){pending="import";source.launch(arrayOf("*/*"))}
-            Act("Choose encrypted backup destination"){pending="backup";destination.launch("backup.rhk")}
+            Act("Select file to import"){pick("import")}
+            Act("Choose encrypted backup destination"){pick("backup", suggested="backup.rhk")}
             names.forEachIndexed { i,name ->
                 Text("Encrypted vault • $name")
-                Act("Choose plaintext export destination"){index=i;pending="export";destination.launch(name)}
+                Act("Choose plaintext export destination"){pick("export",i,name)}
             }
         }
-        if(selected!=null) {
-            if(pending=="restore") Credentials()
+        selection?.let { selected ->
+            if(selected.command=="restore") Credentials()
             Text("Destination providers may create an empty file before authentication.")
-            Act("Confirm $pending"){runAction(pending)}
+            Act("Confirm ${selected.command}"){runAction(selected.command,document=selected)}
+            TextButton(onClick={lock()}) { Text("Cancel selection") }
         }
     }
     @Composable private fun Recovery() {
-        Text("A valid key can replace a forgotten password. Old backups keep old credentials. Without either method the old vault cannot be unlocked.")
+        Text("Changing credentials keeps the data key. Old backups keep old credentials. For a suspected leak, migrate a verified backup to a new vault on desktop. Without either credential the old vault cannot be unlocked.")
         if(current.isNotEmpty()) {
             Credentials()
             Entry("New password",newPass){newPass=it}
@@ -298,20 +403,25 @@ class MainActivity : ComponentActivity() {
             Text("Optional biometric access to the file list. Only enroll your own biometrics. No shared PIN fallback. Keep your password.")
             Entry("Current vault password to protect",pass){pass=it}
             Act("Enroll with strong biometrics"){
+                if (!LocalWork.retry.ready(SystemClock.elapsedRealtime())) return@Act
                 val input=pass.toByteArray();pass=""
-                val token=generation
+                val token=owner.begin()
                 val dir=directory
                 busy=true
-                worker.execute {
+                LocalWork.queue.execute {
                     val valid=runCatching {
-                        Native.call(dir.canonicalPath,"list","",input,byteArrayOf())!=null
+                        staged(dir,token,byteArrayOf(),byteArrayOf()) { stage ->
+                            Native.call(stage.canonicalPath,"list","",input,byteArrayOf())!=null
+                        }
                     }.getOrDefault(false)
+                    if (!valid || !token.live) input.fill(0)
                     runOnUiThread {
+                        if (!active || !owner.finish(token)) { input.fill(0); return@runOnUiThread }
                         busy=false
-                        if (!active || token!=generation || !valid) {
+                        if (!valid) {
                             input.fill(0)
                             notice="Check your vault password."
-                            nextTry=android.os.SystemClock.elapsedRealtime()+1500
+                            LocalWork.retry.failed(SystemClock.elapsedRealtime())
                         } else requestBiometrics(true,input){wrapped->
                             notice=if(wrapped!=null && runCatching{enrolled.writeBytes(wrapped)}.isSuccess)
                                 "Protected. Test access now." else "Enrollment unavailable. Use your password."
@@ -371,6 +481,19 @@ class MainActivity : ComponentActivity() {
                     FilledTonalButton(onClick={focus.clearFocus();lock()}){Text("Lock now")}
                 }
                 if (notice.isNotEmpty()) Text(notice,style=MaterialTheme.typography.bodySmall)
+                reviewedChange?.let { message ->
+                    Text(message)
+                    TextButton(enabled=!busy,onClick={
+                        VaultCommit(directory).acknowledge()
+                        reviewedChange=null
+                    }) { Text("I reviewed this change") }
+                }
+                if (incomplete) {
+                    Text("A provider may retain partial output. In Files, inspect and remove only the new document you just created. Keep the original. Retry with a fresh destination.")
+                    TextButton(enabled=!busy, onClick={if(warning.delete() || !warning.exists()) incomplete=false}) {
+                        Text("I reviewed the new document")
+                    }
+                }
                 Surface(shape=RoundedCornerShape(18.dp),
                     color=MaterialTheme.colorScheme.surface.copy(alpha=if (sensitive || !glass.enabled) 1f
                         else 0.82f + 0.18f * glass.alpha(false)),

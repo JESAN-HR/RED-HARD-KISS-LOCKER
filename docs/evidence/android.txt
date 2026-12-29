@@ -1,15 +1,16 @@
 OpenJDK 17, Gradle 8.11.1, Android Gradle Plugin 8.9.3, Kotlin 2.2.10
-Kotlin host JUnit tests=2 failures=0 errors=0 skipped=0
+Kotlin host JUnit tests=3 failures=0 errors=0 skipped=0
+opacityBoundsAndOverrides
 separateCredentials
 passwordConfirmation
-> Task :app:testDebugUnitTest UP-TO-DATE
+> Task :app:testDebugUnitTest
 > Task :app:assembleDebug
 > Task :app:lintDebug
-BUILD SUCCESSFUL in 1m 15s
-Forced offline lint --rerun-tasks
-BUILD SUCCESSFUL in 1m 39s
-27 actionable tasks: 27 executed
+BUILD SUCCESSFUL in 2m 7s
+52 actionable tasks: 16 executed, 36 up-to-date
 No issues found.
+
+Baseline runtime trial, native bridge unchanged
 AOSP Android 35 x86_64, TCG. Rust native bridge unit test executable inside emulator
 running 1 test
 test tests::android_actions_share_rust_format ... ok

@@ -17,19 +17,27 @@ internal class Biometrics(private val activity: Activity, private val vault: () 
     private val alias get() = "rhk.v1.password." + vault()
     private val store get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private var active: CancellationSignal? = null
-    fun cancel() { active?.cancel(); active = null }
+    private var pendingInput: ByteArray? = null
+    fun cancel() {
+        val previous = active
+        active = null
+        pendingInput?.fill(0)
+        pendingInput = null
+        previous?.cancel()
+    }
     fun forget() { cancel(); store.deleteEntry(alias) }
 
     fun request(enroll: Boolean, bytes: ByteArray, done: (ByteArray?) -> Unit) {
         cancel()
         val signal = CancellationSignal()
         active = signal
+        pendingInput = bytes
         var finished = false
         fun finish(result: ByteArray?) {
             if (finished) return
             finished = true
             bytes.fill(0)
-            if (active === signal) { active = null; done(result) } else result?.fill(0)
+            if (active === signal) { active = null; pendingInput = null; done(result) } else result?.fill(0)
         }
         runCatching {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")

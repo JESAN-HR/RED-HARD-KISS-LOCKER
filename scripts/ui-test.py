@@ -1,5 +1,5 @@
 """Run inside xvfb-run with no real display or profile. Synthetic data only."""
-import os, subprocess, tempfile, time, pathlib
+import os, subprocess, tempfile, time, pathlib, json
 import pexpect
 from PIL import ImageGrab
 
@@ -51,14 +51,23 @@ with tempfile.TemporaryDirectory() as name:
     sample=root/'example.txt'
     sample.write_text('Disposable marker for import')
     run(['import',str(vault),str(sample)],['Vault passphrase:'])
+    compositor = None
+    if os.environ.get("RHK_UI_COMPOSITE"):
+        compositor = subprocess.Popen(["xcompmgr", "-n"])
+        time.sleep(.5)
+        assert compositor.poll() is None
     app=subprocess.Popen([binary])
     try:
         time.sleep(2)
         win=x('search','--name','^RED-HARD-KISS-LOCKER$').splitlines()[0].decode()
         x('windowfocus',win)
         capture('apps.png')
+        if compositor:
+            assert ImageGrab.grab().getpixel((800,610)) != (22,23,29)
+            print("PASS glass active before launcher authentication")
         click(410,345)
         capture('auth.png')
+        assert ImageGrab.grab().getpixel((800,610)) == (22,23,29)
         click(485,260)
         click(80,198)
         assert not marker.exists(), "cancel must not launch"
@@ -91,11 +100,26 @@ with tempfile.TemporaryDirectory() as name:
         capture("recovery.png")
         click(70,350)
         capture("settings.png")
-        click(254,193)
+        click(277,225)
+        click(80,248)
+        capture("light.png")
+        assert not json.loads((profile.parent/'appearance.json').read_text())['dark']
+        click(70,350)
+        click(277,225)
         click(80,248)
         capture("dark.png")
+        assert json.loads((profile.parent/'appearance.json').read_text())['dark']
+        print("PASS desktop light and dark theme switching")
+        x('windowsize',win,415,490)
+        time.sleep(.4)
+        ImageGrab.grab(bbox=(0,0,415,490)).save(out/'compact.png')
+        click(378,142)
+        time.sleep(.4)
+        ImageGrab.grab(bbox=(0,0,415,490)).save(out/'compact-panel.png')
         assert all(marker not in profile.read_text() for marker in [key,secret,sample.read_text()])
         print("PASS launcher profile marker scan")
 
     finally:
         app.terminate();app.wait()
+        if compositor:
+            compositor.terminate();compositor.wait()

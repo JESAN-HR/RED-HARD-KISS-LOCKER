@@ -25,35 +25,43 @@ impl Default for Appearance {
     }
 }
 impl Appearance {
-    pub fn load(path: &Path) -> Self {
-        let read = || -> Option<Self> {
-            if !path.symlink_metadata().ok()?.is_file() {
-                return None;
-            }
-            let mut bytes = Vec::new();
-            std::fs::File::open(path)
-                .ok()?
-                .take(1025)
-                .read_to_end(&mut bytes)
-                .ok()?;
-            if bytes.len() > 1024 {
-                return None;
-            }
-            let prefs: Self = serde_json::from_slice(&bytes).ok()?;
-            (20..=100).contains(&prefs.opacity).then_some(prefs)
-        };
-        read().unwrap_or_default()
-    }
-    pub fn save(self, path: &Path) -> io::Result<()> {
-        if path.symlink_metadata().is_ok_and(|m| !m.is_file()) {
+    fn read(path: &Path) -> io::Result<Self> {
+        if !path.symlink_metadata()?.is_file() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)?
+            .take(1025)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() > 1024 {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let prefs: Self = serde_json::from_slice(&bytes)?;
+        if !(20..=100).contains(&prefs.opacity) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(prefs)
+    }
+    pub fn load(path: &Path) -> Self {
+        Self::read(path).unwrap_or_default()
+    }
+    pub fn save(self, path: &Path) -> io::Result<()> {
+        // An unrelated file (even a vault) can have this name. Never replace it.
+        let replace = match Self::read(path) {
+            Ok(_) => true,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+            Err(e) => return Err(e),
+        };
         let mut tmp =
             tempfile::NamedTempFile::new_in(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
         serde_json::to_writer(&mut tmp, &self)?;
         tmp.flush()?;
         tmp.as_file().sync_all()?;
-        tmp.persist(path).map_err(|e| e.error)?;
+        if replace {
+            tmp.persist(path).map_err(|e| e.error)?;
+        } else {
+            tmp.persist_noclobber(path).map_err(|e| e.error)?;
+        }
         Ok(())
     }
     pub fn effective(self, available: Capabilities, sensitive: bool) -> (u8, bool) {
@@ -295,10 +303,16 @@ mod tests {
         a.save(&path).unwrap();
         assert_eq!(Appearance::load(&path), a);
         for bad in [0, 19, 101, 255] {
-            Appearance { opacity: bad, ..a }.save(&path).unwrap();
+            let data = serde_json::to_vec(&Appearance { opacity: bad, ..a }).unwrap();
+            std::fs::write(&path, &data).unwrap();
+            assert!(a.save(&path).is_err());
+            assert_eq!(std::fs::read(&path).unwrap(), data);
             assert_eq!(Appearance::load(&path), Appearance::default());
         }
+        std::fs::write(&path, [0; 1025]).unwrap();
+        assert!(a.save(&path).is_err());
         std::fs::write(&path, b"broken").unwrap();
+        assert!(a.save(&path).is_err());
         assert_eq!(Appearance::load(&path), Appearance::default());
         #[cfg(unix)]
         {

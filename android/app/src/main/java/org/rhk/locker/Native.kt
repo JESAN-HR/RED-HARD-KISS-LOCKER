@@ -6,7 +6,7 @@ internal object Native {
 }
 
 internal fun validPass(value: String, confirmation: String): Boolean =
-    value == confirmation && value.toByteArray().size in 12..1024
+    value == confirmation && value.toByteArray().let { bytes -> try { bytes.size in 12..1024 } finally { bytes.fill(0) } }
 
 internal fun operation(command: String, recovery: Boolean): String =
     if (recovery && command in setOf("restore","list","import","export","backup","password","rotate")) "recover/$command" else command

@@ -6,30 +6,47 @@ The local build ran on Ubuntu 26.04.1 LTS x86-64, Linux 7.0.0-38-generic, eight 
 
 With a normal stable Rust installation, add Clippy and rustfmt and install a C linker. On Ubuntu use the distribution's build-essential, libgl1, X11 or Wayland and xdg-desktop-portal with a matching desktop backend. Use `cargo fetch --locked` once with build-time network access. Then run `scripts/check.sh` entirely from cache. For the local ignored SDK installation, use `. scripts/env.sh` from the repository root before direct Cargo commands. `cargo build --offline --release --locked --workspace` builds the Rust GUI, CLI and host JNI test library. No TypeScript compiler or node runtime is needed. `scripts/build-linux.sh` creates a portable tarball using Python 3.12+. Run `scripts/test-ui.sh` with Xvfb, xauth, xdotool, Python Pillow and pexpect. For offline syscall observation use `strace -f -e trace=network target/release/rhk demo`. No real app or policy should be changed in any test.
 
-For Android install JDK 17, the SDK packages above and platform-tools. Set ANDROID_HOME and ANDROID_NDK_HOME, then run the following on a Linux x86-64 build host. The first Gradle run populates plugin, distribution, test and lint caches. Keep those caches, SDKs and rustup targets for disconnected builds.
+### First-time Android prefetch with connectivity
+
+Use JDK 17, platform 35, Build Tools 35.0.0, platform-tools and NDK 27.2.12479018 on Linux x86-64. Set ANDROID_HOME and ANDROID_NDK_HOME. Use the checked-in wrapper throughout. Verify the wrapper JAR and distribution against the [Gradle 8.11.1 release checksums](https://gradle.org/release-checksums/) before trusting them. The exact published digests are pinned in `scripts/source.py`. The wrapper properties pin the binary distribution digest. The distribution must already exist in the wrapper cache before disconnected use. Gradle's offline flag alone cannot fetch it.
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android
 cargo fetch --locked
+python3 scripts/source.py --id
 scripts/android-native.sh
 (cd android && ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug)
-scripts/build-android.sh
-scripts/verify-apk.sh
 ```
 
-The local evidence used an installed Gradle 8.11.1 with an existing read-only cache plus a writable project cache. Only Gradle loopback worker sockets were required for the final --offline run. The wrapper targets the same version. The Android build refuses to package missing JNI libraries. See Google's [16 KB page size guide](https://developer.android.com/guide/practices/page-sizes) and [SDK manager](https://developer.android.com/tools/sdkmanager).
+### Disconnected builds and archive verification
+
+Keep the same prepared Gradle user home, Maven caches, SDK, NDK and Cargo caches. No system Gradle is required. The first command checks both ABIs, JVM tests, lint, debug assembly and packaging. Use an isolated test profile for the automatically generated debug signing material.
+
+```sh
+scripts/build-android.sh
+python3 scripts/source.py
+python3 scripts/source.py --check
+scripts/smoke-source.sh
+python3 scripts/review.py
+```
+
+The source inventory is reviewed explicitly in `scripts/source-files.txt`. Add new source paths there intentionally. The packer checks paths, types, required inputs, wrapper hashes and executable bits, then compares ZIP contents and modes against the checkout. The smoke script needs unzip, iproute2 and permission to create an isolated user and network namespace. It extracts into a fresh temporary directory and enables only loopback for Gradle. It uses a separate external Cargo target directory. The prepared dependency caches and local build outputs are excluded from both archives. See the [Android page-size guide](https://developer.android.com/guide/practices/page-sizes).
 
 ## Linux
 
 The native GUI uses [eframe 0.32.3](https://docs.rs/eframe/0.32.3/eframe/) and [rfd 0.15.4](https://docs.rs/rfd/0.15.4/rfd/). The launcher uses a separate passphrase and a canonical absolute path, with no configurable arguments. It neither modifies the login stack nor relies on PAM. An account password or PAM prompt cannot decrypt a vault. Focus loss, timeout and wall/monotonic clock comparisons are best effort. Desktop-specific screen-lock and suspend signals still need validation.
 
-The lab uses [Linux POSIX ACL selection](https://man7.org/linux/man-pages/man5/acl.5.html) and [setfacl](https://man7.org/linux/man-pages/man1/setfacl.1.html). Preview with `platform/linux/rhk-policy`. Execute only via `scripts/test-vm.sh` in a disposable VM. The harness prepares a minimal initramfs from Ubuntu BusyBox static, setpriv, getfacl, setfacl, true, libc and their loader, under a temporary directory. It mounts an empty tmpfs inside the guest and provides a guest-only account and fixture. No host disk or network is attached. Host prerequisites include qemu-system-x86, qemu-system-data, seabios, busybox-static, cpio, acl, util-linux, gzip and a readable disposable Ubuntu kernel. Override the local extracted package locations like this on an equipped host.
+The lab uses [Linux POSIX ACL selection](https://man7.org/linux/man-pages/man5/acl.5.html) and [setfacl](https://man7.org/linux/man-pages/man1/setfacl.1.html). Preview with `platform/linux/rhk-policy`. Run changes only inside the disposable VM harnesses. The harness prepares a minimal initramfs from Ubuntu BusyBox static, setpriv, getfacl, setfacl, true, libc and their loader, under a temporary directory. It mounts an empty tmpfs inside the guest and provides a guest-only account and fixture. No host disk or network is attached. Host prerequisites include qemu-system-x86, qemu-system-data, seabios, busybox-static, cpio, acl, util-linux, gzip and a readable disposable Ubuntu kernel. Override the local extracted package locations like this on an equipped host.
 
 ```sh
 QEMU=/usr/bin/qemu-system-x86_64 VM_SHARE=/usr/share KERNEL=/path/to/test-vmlinuz scripts/test-vm.sh
 ```
 
 Tested with QEMU 10.2.1 TCG, Ubuntu kernel 7.0.0-14-generic and BusyBox 1.37.0. Guest root approves only `/policy apply --owner-approved`. The script requires plain permissions, fixed ownership, one hard link and a known UID. It adds a named deny entry for rhkguest UID 20001 on the disposable sample only. Programs launched elsewhere and before apply remain available. Direct exec from the guest shell must return 126. A preliminary root-started invocation gave a different result. No promise covers privileged dispatchers. No general deployment tooling is enabled. [Independent rollback](UNINSTALL.md) was exercised.
+
+### Full console-login trial
+
+Place the [Ubuntu 24.04 cloud image](https://cloud-images.ubuntu.com/noble/current/), its SHA256SUMS and detached signature in `.tools/noble`. Use the amd64 server cloud image. The test requires the distribution cloud-image keyring, gpgv, OpenSSL, xorriso, Python pexpect and extracted QEMU tools in `.tools/vm`. Run `python3 -u scripts/test-ubuntu.py`. The script verifies the signed image digest before booting a transient snapshot with no network or host mounts. A temporary NoCloud disk supplies disposable users and the fixed lab fixture. The owner and restricted user sign in through the serial console. No real user credentials are used. Keep this separate from the minimal initramfs test and from graphical desktop session trials.
 
 ## Windows
 
@@ -54,3 +71,28 @@ The pinned [RustCrypto Argon2](https://docs.rs/argon2/0.5.3/argon2/) and [XChaCh
 ### Disposable Android native test
 
 With an isolated running x86-64 emulator, set RHK_TEST_EMULATOR to its serial, set ANDROID_NDK_HOME to the NDK root and run `scripts/android-core-test.sh`. The script checks ro.kernel.qemu and runs only the Rust bridge test executable under a newly created guest temporary directory. It requires neither APK installation nor a physical device. It does not exercise the Android UI, JNI calls from Kotlin or biometric hardware.
+
+## Window effects and compositor tests
+
+The desktop targets eframe/egui 0.32.3 with Glow, glutin 0.32.3 and winit 0.30.13. The [viewport builder](https://github.com/emilk/egui/blob/0.32.3/crates/egui/src/viewport.rs) requests an alpha-capable window. The [app clear color](https://github.com/emilk/egui/blob/0.32.3/crates/eframe/src/epi.rs) is transparent. The renderer paints the full content rectangle, using opaque colors behind sensitive forms. The minimum background alpha is 20%. No click-through region or window-wide opacity is applied.
+
+- On X11, the [compositing manager selection](https://specifications.freedesktop.org/wm/latest/ar01s08.html) and a 32-bit visual are checked before startup. The actual window must have depth 32 and the GL framebuffer must have alpha. The app checks the compositor again about once a second. KWin's [X11 effect API](https://github.com/KDE/kwindowsystem/blob/master/src/platforms/xcb/kwindoweffects.cpp) advertises its blur property on the root window. The locker requests blur on its own window only and removes that request for fully opaque frames.
+- On Wayland the app checks the GL framebuffer and binds the optional [KDE blur protocol](https://github.com/KDE/plasma-wayland-protocols/blob/master/src/protocols/blur.xml) only when the compositor advertises it. The borrowed display and surface remain owned by winit. Weston and the software KWin Wayland session used here did not expose blur. Restart after changing desktop sessions.
+- Windows uses a transparent HWND via eframe's viewport hook, an RGBA framebuffer and a DWM composition check. Keeping the [WGL transparent color-key filter](https://registry.khronos.org/OpenGL/extensions/ARB/WGL_ARB_pixel_format.txt) out of the pixel format request avoids requiring overlay plane support. The optional [DWM transient backdrop](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwm_systembackdrop_type) is gated on a successful attribute query. Windows and user settings control the actual material. Cross-compilation does not establish the rendered result.
+- Android uses a normal opaque window with [FLAG_SECURE](https://developer.android.com/security/fraud-prevention/activities#flag_secure). Only in-app color layers are blended. System overlays, cross-window blur and access to other apps' pixels are unnecessary.
+
+### Reproduce in a disposable display
+
+Build the release workspace first. In addition to the basic UI test tools, use Python 3 with PyGObject, GTK 3, VTE 2.91, Pygments and Pillow, plus xcompmgr, Weston, xwininfo, xprop and optionally KWin. Run the commands individually from the repository root. They use an isolated Xvfb server with TCP disabled, temporary homes, a real GTK terminal showing project files and CLI help, and synthetic locker profiles. Wayland clients have DISPLAY removed to prevent XWayland fallback. The KWin variants start a dedicated session bus without service activation. They do not replace the host window manager.
+
+```sh
+scripts/test-glass.sh opaque
+scripts/test-glass.sh x11
+scripts/test-glass.sh wayland
+scripts/test-glass.sh kwin
+scripts/test-glass.sh kwin-x11
+```
+
+The lab used xcompmgr 1.1.8, Weston 14.0.2 with Pixman, KWin Wayland 6.6.7 and KWin X11 6.6.4. The scripts use the normal PATH or locally extracted packages under the ignored .tools directory. Images are full display captures. Only approved non-secret views belong in docs/evidence. The tests switch the live terminal's color while the recovery form is visible and only sample sensitive frames in memory. They also compare button pixels, check the slider before mouse release, restart the process, test focus loss and verify that an outside click reaches the terminal while an inside click does not.
+
+On a Windows test VM, run the portable GUI over a terminal, verify all five percentages with the terminal changing, turn the system transparency setting off and on, exercise the blur control if available, and repeat password setup, recovery, cancellation and focus loss. On Android run the debug APK in an accelerated disposable emulator. Check both themes, slider persistence, entry focus, empty and populated fields, keys, biometric cancellation, rotation and backgrounding. Keep screen protection enabled. Record outcomes separately from cross-build results.

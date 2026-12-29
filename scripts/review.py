@@ -10,6 +10,12 @@ files.extend(Path("docs",s+".md") for s in
              ("ARCHITECTURE","DEPENDENCIES","PLATFORMS","RECOVERY","THREAT-MODEL","UNINSTALL","VAULT-FORMAT"))
 files.extend(Path("docs/evidence",s) for s in
              ("apk.txt","android.txt","dark.png","install.txt","linux-vm.txt","offline.txt","rust.txt","vault.png","xvfb.txt","checksums.txt"))
+files.extend(Path("docs/evidence",s+".txt") for s in ("glass","ubuntu","source","emulator"))
+files.extend(Path("docs/evidence/glass", f"{mode}-{pct}.png")
+             for mode in ("x11", "kwin-x11", "wayland", "kwin")
+             for pct in (30, 50, 70, 85, 100))
+files.extend(Path("docs/evidence/glass", name) for name in
+             ("x11-idle.png", "kwin-x11-before.png", "kwin-x11-blur.png", "fallback-compact.png"))
 for f in files:
     assert f.is_file() and not f.is_symlink() and f.stat().st_size < 1_000_000
     if f.suffix != '.png':

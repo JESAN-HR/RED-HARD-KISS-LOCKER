@@ -4,7 +4,7 @@
 
 1. Finish any in-progress writes. Make an independent encrypted backup, reopen it and compare a disposable export before removal. Keep the saved recovery sheet elsewhere.
 2. Lock and close the application. Remove the extracted **program folder only**. No background service or updater was installed. Removing a launcher never closes running applications. Direct invocation remains possible.
-3. Move launcher preferences aside for a clean reinstall. On Linux see the XDG location in [architecture](ARCHITECTURE.md). On Windows use the user's roaming AppData directory under rhk and RED-HARD-KISS-LOCKER, in the config folder. CLI profile paths were supplied explicitly. Keep vaults and backups outside these locations.
+3. Move launcher preferences and the separate appearance.json aside for a clean reinstall. On Linux see the XDG location in [architecture](ARCHITECTURE.md). On Windows use the user's roaming AppData directory under rhk and RED-HARD-KISS-LOCKER, in the config folder. CLI profile paths were supplied explicitly. Keep vaults and backups outside these locations.
 4. Extract a fresh package. Open a retained file with its original password or choose Recovery and use its matching key. Setting up another launcher or creating a new vault cannot unlock the retained file.
 
 ## Separate-user lab policy
