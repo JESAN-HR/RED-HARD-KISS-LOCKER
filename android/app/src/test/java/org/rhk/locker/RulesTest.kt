@@ -16,3 +16,14 @@ class RulesTest {
         assertFalse(validPass("x".repeat(1025),"x".repeat(1025)))
     }
 }
+
+class GlassTest {
+    @Test fun opacityBoundsAndOverrides() {
+        assertEquals(0.85f, Glass().alpha(false), 0f)
+        for (n in 0..120) {
+            assertEquals(n.coerceIn(20,100) / 100f, Glass(true,n).alpha(false), 0f)
+            assertEquals(1f, Glass(true,n).alpha(true), 0f)
+            assertEquals(1f, Glass(false,n).alpha(false), 0f)
+        }
+    }
+}

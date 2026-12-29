@@ -16,7 +16,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -38,7 +43,12 @@ class MainActivity : ComponentActivity() {
     private var active = false
     private var nextTry = 0L
     private var page by mutableIntStateOf(0)
-    private var dark by mutableStateOf(false)
+    private var dark by mutableStateOf(true)
+    private var glass by mutableStateOf(Glass())
+    private var focusedEntry by mutableStateOf<Any?>(null)
+    private var authenticating by mutableStateOf(false)
+    private val sensitive get() = focusedEntry != null || busy || authenticating ||
+        pass.isNotEmpty() || confirm.isNotEmpty() || newPass.isNotEmpty() || recovery.isNotEmpty()
     private var notice by mutableStateOf("")
     private var busy by mutableStateOf(false)
     private var pass by mutableStateOf("")
@@ -66,6 +76,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dark = prefs.getBoolean("dark",true)
+        glass = Glass(prefs.getBoolean("glass",true), prefs.getInt("opacity",85).coerceIn(20,100))
         current = prefs.getString("current","") ?: ""
         rules = prefs.getStringSet("apps",emptySet())?.toSet().orEmpty()
         noBackupFilesDir.listFiles()?.filter { it.isDirectory }?.forEach {
@@ -73,9 +85,15 @@ class MainActivity : ComponentActivity() {
             File(it,"outgoing").delete()
         }
         setContent {
-            val colors = if (dark) darkColorScheme(primary=Color(0xffff9aa9))
+            val colors = if (dark) darkColorScheme(primary=Color(0xffff8097),
+                surface=Color(0xff22232a), background=Color(0xff16171d))
                 else lightColorScheme(primary=Color(0xffb81a39),background=Color(0xfff9f8f4))
-            MaterialTheme(colorScheme=colors) { Surface(Modifier.fillMaxSize()) { Screen() } }
+            MaterialTheme(colorScheme=colors) {
+                val tones = if (dark) listOf(Color(0xff682039), Color(0xff191a20), Color(0xff39354b))
+                    else listOf(Color(0xffffc1ce), Color(0xfff8f7f5), Color(0xffc7c5e4))
+                Box(Modifier.fillMaxSize().background(Brush.linearGradient(tones))
+                    .background(colors.background.copy(alpha=glass.alpha(sensitive)))) { Screen() }
+            }
         }
     }
     override fun onStart() { super.onStart(); active = true; onUserInteraction() }
@@ -89,6 +107,7 @@ class MainActivity : ComponentActivity() {
     private fun lock() {
         generation++
         bio.cancel()
+        authenticating=false
         pass=""; confirm=""; newPass=""; recovery=""; saved=false; names=emptyList()
         selected=null; notice="Locked. Authenticate for each action."
     }
@@ -187,7 +206,13 @@ class MainActivity : ComponentActivity() {
         }
     }
     @Composable private fun Entry(title:String,value:String,change:(String)->Unit) {
-        OutlinedTextField(value,change,Modifier.fillMaxWidth(),singleLine=true,
+        val id = remember { Any() }
+        DisposableEffect(id) { onDispose { if (focusedEntry === id) focusedEntry = null } }
+        val fill = MaterialTheme.colorScheme.surface
+        OutlinedTextField(value,change,Modifier.fillMaxWidth().onFocusChanged {
+            if (it.isFocused) focusedEntry = id else if (focusedEntry === id) focusedEntry = null
+        },singleLine=true,
+            colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=fill,unfocusedContainerColor=fill),
             label={ Text(title) },visualTransformation=PasswordVisualTransformation())
     }
     @Composable private fun Act(label:String,action:()->Unit) {
@@ -267,7 +292,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     @Composable private fun Settings() {
-        Row { Switch(dark,{dark=it});Text("Dark theme") }
+        Row { Switch(dark,{dark=it; prefs.edit { putBoolean("dark",dark) }});Text("Dark theme") }
         Text("Locks after two minutes or on backgrounding. Only use local document providers. Cloud providers can sync files independently.")
         if(current.isNotEmpty()) {
             Text("Optional biometric access to the file list. Only enroll your own biometrics. No shared PIN fallback. Keep your password.")
@@ -287,7 +312,7 @@ class MainActivity : ComponentActivity() {
                             input.fill(0)
                             notice="Check your vault password."
                             nextTry=android.os.SystemClock.elapsedRealtime()+1500
-                        } else bio.request(true,input){wrapped->
+                        } else requestBiometrics(true,input){wrapped->
                             notice=if(wrapped!=null && runCatching{enrolled.writeBytes(wrapped)}.isSuccess)
                                 "Protected. Test access now." else "Enrollment unavailable. Use your password."
                         }
@@ -297,7 +322,7 @@ class MainActivity : ComponentActivity() {
             Act("Verify & list with biometrics"){
                 val wrapped=runCatching{enrolled.readBytes()}.getOrNull()
                 if(wrapped==null) notice="Enroll a password first."
-                else bio.request(false,wrapped){bytes->
+                else requestBiometrics(false,wrapped){bytes->
                     if(bytes!=null){page=1;runAction("list",supplied=bytes)} else notice="Use your password or enroll again."
                 }
             }
@@ -306,18 +331,55 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private fun requestBiometrics(enroll: Boolean, input: ByteArray, done: (ByteArray?) -> Unit) {
+        authenticating = true
+        bio.request(enroll, input) { result ->
+            authenticating = false
+            done(result)
+        }
+    }
     @Composable private fun Screen() {
         val tabs=listOf("Applications","Vault","Recovery","Settings")
-        Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp)) {
-            Row { Image(painterResource(R.drawable.lock),null);Text("RED-HARD-KISS-LOCKER",style=MaterialTheme.typography.titleMedium) }
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                tabs.forEachIndexed { i,label -> TextButton(enabled=!busy,onClick={lock();page=i}) {Text(label)} }
+        val focus = LocalFocusManager.current
+        Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.lock), null, Modifier.size(36.dp))
+                Text("RED-HARD-KISS-LOCKER", Modifier.weight(1f).padding(start=8.dp),
+                    style=MaterialTheme.typography.titleSmall)
+                GlassMenu(glass, sensitive) { value ->
+                    if (value != glass) {
+                        glass = value
+                        prefs.edit { putBoolean("glass",value.enabled); putInt("opacity",value.opacity) }
+                    }
+                }
             }
-            Text(tabs[page],style=MaterialTheme.typography.headlineMedium)
-            TextButton(onClick={lock()}){Text("Lock now")}
-            Text(notice,style=MaterialTheme.typography.bodySmall)
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                when(page) { 0->Actions();1->Files();2->Recovery();else->Settings() }
+            Surface(shape=RoundedCornerShape(16.dp),shadowElevation=4.dp) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    tabs.forEachIndexed { i,label ->
+                        TextButton(enabled=!busy,onClick={focus.clearFocus();lock();page=i}) {
+                            Text(label, color=if (i==page) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(tabs[page],Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall)
+                    FilledTonalButton(onClick={focus.clearFocus();lock()}){Text("Lock now")}
+                }
+                if (notice.isNotEmpty()) Text(notice,style=MaterialTheme.typography.bodySmall)
+                Surface(shape=RoundedCornerShape(18.dp),
+                    color=MaterialTheme.colorScheme.surface.copy(alpha=if (sensitive || !glass.enabled) 1f
+                        else 0.82f + 0.18f * glass.alpha(false)),
+                    border=BorderStroke(1.dp,MaterialTheme.colorScheme.onSurface.copy(alpha=0.14f))) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        when(page) { 0->Actions();1->Files();2->Recovery();else->Settings() }
+                    }
+                }
             }
         }
     }

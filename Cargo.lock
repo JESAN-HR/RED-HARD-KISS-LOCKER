@@ -2578,9 +2578,14 @@ dependencies = [
  "locker",
  "raw-window-handle",
  "rfd",
+ "serde",
+ "serde_json",
  "tempfile",
+ "wayland-client",
+ "wayland-protocols-plasma",
  "windows",
  "windows-future",
+ "x11rb",
  "zeroize",
 ]
 

@@ -6,7 +6,7 @@ apk=android/app/build/outputs/apk/debug/app-debug.apk
 "$tools/apksigner" verify --verbose "$apk"
 permissions=$("$tools/aapt" dump permissions "$apk")
 echo "$permissions"
-if grep -q 'android.permission.INTERNET' <<< "$permissions"; then exit 1; fi
+if grep -Eq 'android[.]permission[.](INTERNET|SYSTEM_ALERT_WINDOW)' <<< "$permissions"; then exit 1; fi
 "$tools/zipalign" -c -P 16 4 "$apk"
 echo 'PASS zipalign -c -P 16 4'
 for abi in arm64-v8a x86_64; do

@@ -18,13 +18,14 @@ packages = sorted((p for p in metadata['packages'] if p['source']),key=lambda p:
 with open('docs/DEPENDENCIES.md','w') as inventory:
     inventory.write('# Dependency inventory\n\nAll Cargo.lock registry entries, including target-specific and development dependencies. SPDX expressions come from Cargo metadata. The portable archives include available license and notice texts. Review redistribution terms before publishing.\n\n')
     inventory.write('The Android application also uses AndroidX Activity and Compose (Apache-2.0), Kotlin (Apache-2.0), Gradle (Apache-2.0) and JUnit 4 (EPL-1.0, tests). See android/app/build.gradle and the Gradle debugRuntimeClasspath dependency report. System SDKs, the Android runtime and operating system libraries are external prerequisites.\n\n')
+    inventory.write('Desktop builds embed Lato Regular and Bold by Łukasz Dziedzic under SIL OFL 1.1. See LATO-LICENSE.txt in the package or crates/desktop/assets in the source.\n\n')
     inventory.write('| Crate | Version | License |\n|---|---|---|\n')
     for p in packages:
         inventory.write(f"| {p['name']} | {p['version']} | {p['license'] or 'See upstream license file'} |\n")
 with tempfile.TemporaryDirectory() as tmp:
     root=Path(tmp)/name
     root.mkdir()
-    for file in ['LICENSE','docs/DEPENDENCIES.md','README.md']:
+    for file in ['LICENSE','crates/desktop/assets/LATO-LICENSE.txt','docs/DEPENDENCIES.md','README.md']:
         shutil.copyfile(file,root/Path(file).name)
     for p in packages:
         src=Path(p['manifest_path']).parent

@@ -1,4 +1,9 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod glass;
+mod native;
+mod theme;
+use glass::Appearance;
+use theme::*;
 #[cfg(windows)]
 mod hello;
 use eframe::egui::*;
@@ -10,13 +15,13 @@ use std::{
 use zeroize::{Zeroize, Zeroizing};
 
 const NAME: &str = "RED-HARD-KISS-LOCKER";
-const RED: Color32 = Color32::from_rgb(184, 26, 57);
-const PAPER: Color32 = Color32::from_rgb(249, 248, 244);
-const INK: Color32 = Color32::from_rgb(31, 32, 37);
 const MENU: [&str; 4] = ["Applications", "Vault", "Recovery", "Settings"];
 fn main() -> eframe::Result {
+    let alpha = native::request_alpha();
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
+            .with_transparent(alpha)
+            .with_mouse_passthrough(false)
             .with_inner_size([1000., 685.])
             .with_min_inner_size([415., 490.]),
         ..Default::default()
@@ -24,12 +29,14 @@ fn main() -> eframe::Result {
     eframe::run_native(
         NAME,
         options,
-        Box::new(|_| {
+        Box::new(move |cc| {
+            fonts(&cc.egui_ctx);
             let dir = directories::ProjectDirs::from("org", "rhk", "RED-HARD-KISS-LOCKER")
                 .ok_or("No private preferences directory")?;
             std::fs::create_dir_all(dir.config_dir())?;
             Ok(Box::new(Desktop::new(
                 dir.config_dir().join("launcher.json"),
+                native::Effects::new(cc, alpha),
             )))
         }),
     )
@@ -69,11 +76,18 @@ impl Action {
         }
     }
 }
+// Protect both sides of a transition, including a form dismissed during layout.
+fn sensitive_frame(before: Option<Action>, after: Option<Action>) -> bool {
+    before.is_some() || after.is_some()
+}
 struct Desktop {
     profile: PathBuf,
     apps: Option<Launcher>,
     vault: Option<Vault>,
-    dark: bool,
+    appearance: Appearance,
+    saved_appearance: Appearance,
+    effects: Option<native::Effects>,
+    save_error: bool,
     tab: usize,
     minutes: u64,
     retry: Retry,
@@ -90,14 +104,18 @@ struct Desktop {
     hello: bool,
 }
 impl Desktop {
-    fn new(profile: PathBuf) -> Self {
+    fn new(profile: PathBuf, effects: native::Effects) -> Self {
+        let appearance = Appearance::load(&profile.with_file_name("appearance.json"));
         let apps = Launcher::load(&profile).ok();
         let damaged = profile.exists() && apps.is_none();
         Self {
             profile,
             apps,
             vault: None,
-            dark: false,
+            appearance,
+            saved_appearance: appearance,
+            effects: Some(effects),
+            save_error: false,
             tab: 0,
             minutes: 2,
             retry: Retry::default(),
@@ -393,18 +411,27 @@ impl Desktop {
             }
         } else {
             card(ui, |ui| {
-                ui.strong("Protect your first launch");
-                ui.label(
-                    "Create a launcher passphrase. Use a different one for your encrypted files.",
-                );
+                let wide = ui.available_width() > 490.;
+                if wide {
+                    let c = ui.max_rect().right_top() + vec2(-89., 70.);
+                    seal(ui.painter(), c, ui.visuals().dark_mode);
+                    ui.set_max_width(ui.available_width() - 190.);
+                }
+                ui.add_space(6.);
+                ui.label(heading("Protect your first launch", 23.));
+                ui.label(RichText::new("Create a launcher passphrase, then choose the applications you want to protect. Use a separate password for your vault.").color(muted(ui)));
+                ui.add_space(3.);
                 if primary(ui, "Set up launcher") {
                     self.start(Setup)
                 }
+                ui.add_space(6.);
             });
         }
         ui.add_space(10.);
-        ui.strong("OS-enforced restriction");
-        ui.label("No OS policy is managed here. Only an administrator can restrict direct execution for a separate user. See the platform guide.");
+        readable(ui, |ui| {
+            ui.label(heading("OS-enforced restriction", 16.));
+            ui.label(RichText::new("Only an administrator can restrict direct launches for a separate user. No OS policy is managed here.").color(muted(ui)));
+        });
     }
     fn files(&mut self, ui: &mut Ui) {
         intro(
@@ -453,7 +480,9 @@ impl Desktop {
                     }
                 });
             });
-            ui.label("To restore a backup, open it and save an encrypted copy in a new location.");
+            readable(ui, |ui| {
+                ui.label(RichText::new("To restore a backup, open it and save an encrypted copy in a new location.").color(muted(ui)));
+            });
         }
     }
     fn recovery(&mut self, ui: &mut Ui) {
@@ -489,9 +518,9 @@ impl Desktop {
         intro(
             ui,
             "Privacy & appearance",
-            "Settings stay on this device. Appearance and timeout reset when you close the app.",
+            "Appearance is saved on this device. The inactivity timer resets when you close the app.",
         );
-        ui.checkbox(&mut self.dark, "Dark theme");
+        ui.checkbox(&mut self.appearance.dark, "Dark theme");
         ui.add_space(6.);
         ui.strong("Lock after inactivity");
         ui.horizontal_wrapped(|ui| {
@@ -541,67 +570,33 @@ fn secret(ui: &mut Ui, label: &str, value: &mut String) {
     edit.state.clear_undoer();
     edit.state.store(ui.ctx(), response.id);
 }
-fn primary(ui: &mut Ui, label: &str) -> bool {
-    ui.add(
-        Button::new(RichText::new(label).color(Color32::WHITE).strong())
-            .fill(RED)
-            .corner_radius(7.),
-    )
-    .clicked()
-}
-fn intro(ui: &mut Ui, title: &str, body: &str) {
-    ui.label(RichText::new(title).strong().size(19.));
-    ui.label(body);
-    ui.add_space(12.);
-}
-fn card(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
-    ui.add_space(8.);
-    Frame::new()
-        .fill(if ui.visuals().dark_mode {
-            Color32::from_rgb(44, 45, 51)
-        } else {
-            Color32::WHITE
-        })
-        .stroke(Stroke::new(
-            1_f32,
-            ui.visuals().widgets.noninteractive.bg_stroke.color,
-        ))
-        .corner_radius(12.)
-        .inner_margin(20)
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            content(ui)
-        });
-}
-fn empty(ui: &mut Ui, title: &str, detail: &str) {
-    card(ui, |ui| {
-        ui.strong(title);
-        ui.label(detail);
-    });
-}
-fn emblem(ui: &mut Ui) {
-    let (r, _) = ui.allocate_exact_size(vec2(42., 46.), Sense::hover());
-    let c = r.center();
-    let p = ui.painter();
-    p.circle_stroke(
-        c - vec2(0., 7.),
-        11.,
-        Stroke::new(4_f32, Color32::from_rgb(239, 59, 85)),
-    );
-    p.rect_filled(
-        Rect::from_center_size(c + vec2(0., 7.), vec2(35., 26.)),
-        7.,
-        RED,
-    );
-    p.circle_filled(c + vec2(0., 5.), 3.5, PAPER);
-    p.line_segment(
-        [c + vec2(0., 6.), c + vec2(0., 13.)],
-        Stroke::new(3_f32, PAPER),
-    );
+impl Desktop {
+    fn persist_appearance(&mut self) {
+        if self.appearance != self.saved_appearance {
+            self.save_error = self
+                .appearance
+                .save(&self.profile.with_file_name("appearance.json"))
+                .is_err();
+            if !self.save_error {
+                self.saved_appearance = self.appearance;
+            }
+        }
+    }
 }
 impl eframe::App for Desktop {
+    fn clear_color(&self, _: &Visuals) -> [f32; 4] {
+        [0.; 4]
+    }
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.clear();
+        self.persist_appearance();
+        if let Some(mut effects) = self.effects.take() {
+            effects.blur(false)
+        }
+    }
     fn update(&mut self, ctx: &Context, frame: &mut eframe::Frame) {
         ctx.request_repaint_after(Duration::from_millis(500));
+        let action_at_start = self.action;
         let timeout = Duration::from_secs(self.minutes * 60);
         let (active, esc, focus, width) = ctx.input(|i| {
             (
@@ -639,45 +634,28 @@ impl eframe::App for Desktop {
                 v.touch()
             }
         }
-        ctx.set_visuals(if self.dark {
-            Visuals::dark()
+        let prior = self.appearance;
+        let effects = self.effects.as_mut().expect("effects live until exit");
+        effects.refresh();
+        let caps = effects.available;
+        let sensitive = sensitive_frame(action_at_start, self.action);
+        let (alpha, _) = self.appearance.effective(caps, sensitive);
+        // Reserve the first background shape, then fill it *after* all transitions.
+        // Both the opening and closing frames of a sensitive view stay fully opaque.
+        let painter = ctx.layer_painter(LayerId::background());
+        let bg = painter.add(Shape::Noop);
+        let dark = self.appearance.dark;
+        style(ctx, dark);
+        let contrast = if alpha < 96 {
+            ((96 - alpha) as u16 * 255 / (100 - alpha) as u16) as u8
         } else {
-            Visuals::light()
-        });
-        ctx.style_mut(|s| {
-            s.spacing.item_spacing = vec2(10., 11.);
-            s.spacing.button_padding = vec2(14., 9.);
-            s.text_styles
-                .insert(TextStyle::Body, FontId::proportional(16.));
-            s.text_styles
-                .insert(TextStyle::Button, FontId::proportional(15.));
-            s.visuals.override_text_color = Some(if self.dark { PAPER } else { INK });
-            s.visuals.selection.bg_fill = if self.dark {
-                RED
-            } else {
-                Color32::from_rgb(248, 196, 205)
-            };
-        });
+            0
+        };
+        ctx.data_mut(|d| d.insert_temp(Id::new("contrast"), contrast));
         let compact = width < 770.;
-        let mut nav = |ui: &mut Ui| {
+        let mut navigation = |ui: &mut Ui| {
             for (i, label) in MENU.iter().enumerate() {
-                let selected = self.tab == i;
-                let text = RichText::new(*label)
-                    .color(if selected {
-                        Color32::WHITE
-                    } else {
-                        Color32::from_gray(213)
-                    })
-                    .strong();
-                if ui
-                    .add(
-                        Button::new(text)
-                            .min_size(vec2(if compact { 0. } else { 166. }, 39.))
-                            .fill(if selected { RED } else { INK })
-                            .corner_radius(7.),
-                    )
-                    .clicked()
-                {
+                if nav(ui, i, label, self.tab == i, compact) {
                     self.clear();
                     self.note.clear();
                     self.tab = i;
@@ -685,11 +663,13 @@ impl eframe::App for Desktop {
             }
         };
         let rail = Frame::new()
-            .fill(INK)
+            .fill(Color32::from_rgba_unmultiplied(18, 19, 25, 224))
+            .stroke(Stroke::new(1_f32, Color32::from_white_alpha(25)))
             .inner_margin(if compact { 12 } else { 20 });
         if compact {
             TopBottomPanel::top("nav").frame(rail).show(ctx, |ui| {
-                ui.horizontal_wrapped(&mut nav);
+                ui.spacing_mut().item_spacing.x = 6.;
+                ui.horizontal_wrapped(&mut navigation);
             });
         } else {
             SidePanel::left("rail")
@@ -697,21 +677,30 @@ impl eframe::App for Desktop {
                 .exact_width(210.)
                 .resizable(false)
                 .show(ctx, |ui| {
-                    ui.add_space(12.);
-                    emblem(ui);
-                    ui.add_space(4.);
-                    ui.label(
-                        RichText::new("RED-HARD-KISS-\nLOCKER")
-                            .size(19.)
-                            .strong()
-                            .color(PAPER),
-                    );
-                    ui.add_space(30.);
-                    nav(ui);
+                    ui.add_space(10.);
+                    brand(ui);
+                    ui.add_space(24.);
+                    navigation(ui);
                     ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
-                        ui.label(
-                            RichText::new("Offline  /  Local only").color(Color32::from_gray(195)),
-                        );
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(Vec2::splat(14.), Sense::hover());
+                            ui.painter().circle_filled(
+                                r.center(),
+                                6.5,
+                                Color32::from_rgba_unmultiplied(98, 203, 165, 34),
+                            );
+                            ui.painter().circle_filled(
+                                r.center(),
+                                3.,
+                                Color32::from_rgb(115, 221, 176),
+                            );
+                            ui.label(
+                                RichText::new("Offline  •  Local only")
+                                    .size(14.)
+                                    .color(Color32::from_gray(207)),
+                            );
+                        });
+                        ui.separator();
                     });
                 });
         }
@@ -719,33 +708,63 @@ impl eframe::App for Desktop {
             .frame(
                 Frame::new()
                     .inner_margin(if compact { 18 } else { 36 })
-                    .fill(if self.dark {
-                        Color32::from_rgb(24, 25, 29)
-                    } else {
-                        PAPER
-                    }),
+                    .fill(Color32::TRANSPARENT),
             )
             .show(ctx, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(MENU[self.tab]).strong().size(if compact {
-                        24.
-                    } else {
-                        32.
-                    }));
+                let narrow = ui.available_width() < 515.;
+                let bar = |ui: &mut Ui, this: &mut Desktop| {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        this.appearance.toolbar(ui, caps, sensitive);
                         if ui.button("Lock now").on_hover_text("Escape").clicked() {
-                            self.lock()
+                            this.lock()
                         }
-                        ui.strong(if self.vault.is_some() {
+                        let (r, status) = ui.allocate_exact_size(vec2(112., 32.), Sense::hover());
+                        let label = if this.vault.is_some() {
                             "Vault open"
                         } else {
                             "Vault locked"
-                        });
+                        };
+                        status.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, label));
+                        let color = if this.vault.is_some() {
+                            Color32::from_rgb(130, 229, 192)
+                        } else {
+                            Color32::from_rgb(226, 226, 234)
+                        };
+                        ui.painter()
+                            .rect_filled(r, 16., Color32::from_rgb(41, 42, 51));
+                        if this.vault.is_none() {
+                            lock_glyph(ui.painter(), r.left_center() + vec2(16., 0.), 0.78, color);
+                        }
+                        ui.painter().text(
+                            r.center() + vec2(if this.vault.is_some() { 0. } else { 9. }, 0.),
+                            Align2::CENTER_CENTER,
+                            label,
+                            FontId::proportional(14.),
+                            color,
+                        );
                     });
+                };
+                ui.horizontal(|ui| {
+                    readable(ui, |ui| {
+                        ui.label(heading(MENU[self.tab], if compact { 25. } else { 32. }));
+                    });
+                    if !narrow {
+                        bar(ui, self);
+                    }
                 });
+                if narrow {
+                    ui.horizontal(|ui| bar(ui, self));
+                }
                 ui.separator();
+                if self.save_error {
+                    readable(ui, |ui| {
+                        ui.label("Could not save appearance. Changes apply to this session.");
+                    });
+                }
                 if !self.note.is_empty() {
-                    ui.strong(&self.note);
+                    readable(ui, |ui| {
+                        ui.strong(&self.note);
+                    });
                 }
                 ui.add_space(8.);
                 ScrollArea::vertical().show(ui, |ui| {
@@ -756,10 +775,56 @@ impl eframe::App for Desktop {
                             0 => self.applications(ui),
                             1 => self.files(ui),
                             2 => self.recovery(ui),
-                            _ => self.settings(ui),
+                            _ => card(ui, |ui| self.settings(ui)),
                         }
                     }
                 });
             });
+        let protected = sensitive_frame(action_at_start, self.action);
+        let (opacity, blur) = self.appearance.effective(caps, protected);
+        let color = if dark { INK } else { PAPER };
+        let fill = Color32::from_rgba_unmultiplied(
+            color.r(),
+            color.g(),
+            color.b(),
+            ((opacity as u16 * 255 + 50) / 100) as u8,
+        );
+        painter.set(bg, Shape::rect_filled(ctx.screen_rect(), 0., fill));
+        if let Some(effects) = &mut self.effects {
+            effects.blur(blur)
+        }
+        if prior != self.appearance || action_at_start != self.action {
+            ctx.request_repaint()
+        }
+        if !ctx.input(|i| i.pointer.any_down()) && (!self.save_error || prior != self.appearance) {
+            self.persist_appearance()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn every_action_protects_entry_display_and_dismissal() {
+        assert!(!sensitive_frame(None, None));
+        for action in [
+            Setup,
+            Add,
+            Launch(0),
+            Remove(0),
+            Create,
+            Open,
+            Recover,
+            Import,
+            Export(0),
+            Backup,
+            Change,
+            Rotate,
+        ] {
+            assert!(sensitive_frame(None, Some(action)));
+            assert!(sensitive_frame(Some(action), Some(action)));
+            assert!(sensitive_frame(Some(action), None));
+        }
     }
 }
