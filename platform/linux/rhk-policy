@@ -1,0 +1,38 @@
+#!/bin/sh
+# Deliberately fixed, disposable lab scope. No privileged file path from the UI.
+set -eu
+PATH=/usr/bin:/bin
+export PATH
+target=/opt/rhk-demo/sample
+uid=20001
+echo "OS restriction preview: deny read/write/execute on $target to rhkguest ($uid)."
+echo "Other copies and existing processes remain usable. Roll back before removing the account."
+case ${1:-preview} in
+  preview) exit 0 ;;
+  apply|rollback) [ "$#" = 2 ] && [ "$2" = --owner-approved ] || exit 2 ;;
+  *) exit 2 ;;
+esac
+[ "$(id -u)" = 0 ] && [ "$(id -u rhkguest)" = "$uid" ] || exit 3
+for dir in /opt /opt/rhk-demo; do
+    [ ! -L "$dir" ] && [ "$(stat -c %u:%a "$dir")" = 0:755 ] || exit 4
+done
+[ -f "$target" ] && [ ! -L "$target" ] && [ "$(stat -c %u:%a:%h "$target")" = 0:755:1 ] || exit 4
+base='user::rwx
+group::r-x
+other::r-x'
+denied='user::rwx
+user:20001:---
+group::r-x
+mask::r-x
+other::r-x'
+acl() { getfacl -cn "$target"; }
+if [ "$1" = apply ]; then
+    [ "$(acl)" = "$base" ] || exit 5
+    setfacl -m u:20001:--- "$target"
+    [ "$(acl)" = "$denied" ] || exit 6
+else
+    [ "$(acl)" = "$denied" ] || exit 5
+    setfacl -b "$target"
+    [ "$(acl)" = "$base" ] || exit 6
+fi
+echo "$1 verified"

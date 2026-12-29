@@ -1,0 +1,46 @@
+#!/bin/sh
+set -eu
+export PATH=/bin:/usr/bin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs -o mode=755 tmpfs /opt
+mkdir /opt/rhk-demo
+cp /bin/fixture /opt/rhk-demo/sample
+chmod 755 /opt/rhk-demo/sample
+target=/opt/rhk-demo/sample
+# Start an unprivileged shell first. No root process resolves the test target.
+guest() { /usr/bin/setpriv --reuid=20001 --regid=20001 --clear-groups /bin/sh -c 'exec "$@"' guest "$@"; }
+denied() { status=0; guest "$target" || status=$?; [ "$status" = 126 ]; }
+expect_denied() { if "$@"; then echo FAIL "$@"; exit 1; fi; }
+guest "$target"
+before=$(getfacl -cn "$target")
+/policy
+guest "$target"
+expect_denied /policy apply
+expect_denied guest /policy apply --owner-approved
+echo 'PASS preview unchanged and missing consent / unauthorized denied'
+/policy apply --owner-approved
+guest /bin/id
+getfacl -n "$target"
+denied
+"$target"
+guest /bin/fixture
+guest /bin/sh -c 'test -r /etc/passwd'
+echo 'PASS guest denied with UI absent, owner and separate copy and shell usable'
+guest /bin/true
+denied
+/policy rollback --owner-approved
+guest "$target"
+[ "$(getfacl -cn "$target")" = "$before" ]
+echo 'PASS exact ACL restored and direct launch succeeds'
+/policy apply --owner-approved
+guest /bin/id
+getfacl -n "$target"
+rm /policy
+denied
+setfacl -b "$target"
+guest "$target"
+echo 'PASS removal leaves policy in force, independent rollback succeeds'
+echo RHK_VM_SUCCESS
+poweroff -f

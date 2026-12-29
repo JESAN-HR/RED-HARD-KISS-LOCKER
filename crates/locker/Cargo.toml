@@ -1,0 +1,25 @@
+[package]
+name = "locker"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+argon2 = { version = "0.5", features = ["zeroize"] }
+chacha20poly1305 = { version = "0.10.1", features = ["stream"] }
+getrandom = "0.3"
+hex = "0.4"
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+zeroize.workspace = true
+thiserror = "2"
+subtle = "2"
+rpassword = "7"
+[dev-dependencies]
+sha2 = "0.10"
+
+[[bin]]
+name = "rhk"
+path = "src/main.rs"
