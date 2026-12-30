@@ -1,6 +1,7 @@
 """Pack reviewed inputs, with original paths and Unix executable bits, from the working tree."""
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import re
 import stat
@@ -9,13 +10,14 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 NAME = "RED-HARD-KISS-LOCKER"
 ROOT = Path(__file__).resolve().parents[1]
+HANDOFF = Path(os.environ.get("RHK_HANDOFF_DIR",ROOT)).resolve()
 JAR = "android/gradle/wrapper/gradle-wrapper.jar"
 WRAPPER_SHA = "2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046"
 DIST_SHA = "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6"
 BLOCKED = {".git", ".gradle", ".tools", "target", "dist", "build", ".kotlin", "jniLibs",
            ".aws", ".codex", ".agents", "__pycache__", "sdk", "ndk", "local.properties"}
 TEXT = {"", ".md", ".properties", ".rs", ".toml", ".lock", ".java", ".gradle", ".kt",
-        ".xml", ".txt", ".ps1", ".bat", ".py", ".sh", ".yml"}
+        ".xml", ".txt", ".ps1", ".bat", ".py", ".sh", ".yml", ".nsi"}
 
 
 def require(ok, message):
@@ -41,7 +43,8 @@ def inputs():
         elif rel.suffix == ".ttf":
             require(rel.parent.as_posix() == "crates/desktop/assets", name)
         else:
-            require(rel.suffix in TEXT and b"\0" not in data, name)
+            require((rel.suffix in TEXT or (rel.suffix == ".svg" and rel.parent == Path("docs/badges")))
+                    and b"\0" not in data, name)
             body = data.decode()
             if not name.startswith("scripts/"):
                 require(not re.search(r"/home/|/Users/|[A-Z]:\\Users\\", body), name)
@@ -55,14 +58,18 @@ def snapshot(files):
     # The report can identify the code without a self-referential document hash.
     h = hashlib.sha256()
     for name, data, mode in files:
-        if not name.startswith("docs/") and not name.endswith(".md"):
-            h.update(name.encode() + b"\0" + mode.to_bytes(2, "big") + hashlib.sha256(data).digest())
+        if (not name.startswith("docs/") and not name.endswith(".md")) or name in {
+            "DISCLAIMER.md", "docs/ANDROID-NOTICES.md", "docs/APPIMAGE-NOTICES.txt", "docs/APACHE-2.0.txt", "docs/DEPENDENCIES.md"
+        }:
+            h.update(name.encode() + b"\0" + (0o755 if mode & 0o111 else 0o644).to_bytes(2, "big") + hashlib.sha256(data).digest())
     return h.hexdigest()
 
 
 def check(files):
     names = {f[0] for f in files}
-    required = {JAR, "Cargo.lock", "Cargo.toml", "android/gradlew", "android/gradlew.bat",
+    required = {JAR, "DISCLAIMER.md", "INSTALLATION.md", "docs/RELEASE.md", "docs/ANDROID-SIGNING.md",
+                "docs/ANDROID-NOTICES.md", "docs/APACHE-2.0.txt", "docs/APPIMAGE-NOTICES.txt",
+                "scripts/release/stage.py", "scripts/release/publish.py", "scripts/release/manifest.py", "Cargo.lock", "Cargo.toml", "android/gradlew", "android/gradlew.bat",
                 "android/app/src/main/AndroidManifest.xml", "android/gradle/wrapper/gradle-wrapper.properties",
                 "crates/bridge/src/lib.rs", "crates/desktop/assets/LATO-LICENSE.txt", "scripts/build-android.sh",
                 "scripts/build-linux.sh", "scripts/build-windows.ps1", "scripts/source.py", "scripts/source-files.txt",
@@ -104,9 +111,10 @@ if __name__ == "__main__":
     print("Implementation SHA-256", snapshot(files))
     if args.id:
         raise SystemExit
-    dest = ROOT / (NAME+"-SOURCE.zip")
+    HANDOFF.mkdir(parents=True,exist_ok=True)
+    dest = HANDOFF / (NAME+"-SOURCE.zip")
     if not args.check:
-        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        with tempfile.TemporaryDirectory(dir=HANDOFF) as tmp:
             archive = Path(tmp) / dest.name
             with ZipFile(archive, "w") as z:
                 for name, data, mode in files:

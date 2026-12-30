@@ -1,60 +1,105 @@
 # RED-HARD-KISS-LOCKER
 
-Offline application launcher and encrypted file vault. **Testable alpha for disposable data.** Native Rust desktop, Kotlin/Compose mobile and a shared Rust file format. No server or online recovery. GPL-3.0-only.
+An offline, password-protected app launcher and encrypted file vault for Linux, Windows and Android. Rust powers the native desktop interface and the vault used by the Kotlin Android app.
 
-## Try it on Linux
+The launcher checks apps opened through it. Direct launches and removing the launcher bypass that check. The vault protects only imported copies.
 
-With the local build in this workspace, run `./target/release/rhk demo`. With a populated Cargo cache, run `./scripts/demo.sh`. A new checkout needs stable Rust, a linker and `cargo fetch --locked` first. The demo uses a temporary directory and the installed `/usr/bin/true`. It checks a cancelled launch, an allowed launch and recovery of a byte-identical file. It never changes OS policies.
+> [!WARNING]
+> **Experimental alpha. Use disposable files.** If you lose both your vault password and recovery key, the maintainers cannot restore access. Reinstalling the app or operating system will not decrypt your files. Save the key separately and test an external encrypted backup before uninstalling or clearing storage.
+>
+> Read the [data-loss disclaimer](DISCLAIMER.md) and [recovery guide](docs/RECOVERY.md).
 
-### Adjust the glass background
+[![Experimental alpha](docs/badges/alpha.svg)](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/tag/v0.1.0-alpha) [![GPL-3.0-only](docs/badges/license.svg)](LICENSE) ![Build targets Linux, Windows and Android](docs/badges/targets.svg)
 
-Launch `./target/release/red-hard-kiss-locker` from this workspace. Open the half-shaded circle beside **Lock now** and drag **Background opacity** from 20% to 100%. **Glass Mode** switches the effect off without losing the slider value. **Reset to default** restores 85% and turns blur off. Appearance stays on this device. Settings still offers a light theme.
+[Downloads](#downloads) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Security](#security) · [Source builds](#source-builds)
 
-![Desktop glass mode over a running terminal at 85%](docs/evidence/glass/x11-idle.png)
+![Linux Applications screen at the default 85% opacity over a live terminal, with the launcher setup button, navigation and Lock now visible](docs/evidence/glass/x11-idle.png)
 
-The desktop shows other windows through the background when compositing is available. The blur switch requires compositor support. Sensitive forms automatically become opaque, and the display control is unavailable until you leave them. Android blends colors inside the app only. See the [real opacity captures and native blur comparison](CODEX_REPORT.md#glass-interface-validation) and the [verified vault view](docs/evidence/vault.png).
+Choose the half-shaded circle beside **Lock now** to adjust Glass Mode from 20% to 100%. Reset restores 85%. Preferences stay on the device. Compatible desktops can blur the background. Password and key screens become opaque. Android blends colors inside the app without an overlay.
 
-### What the modes protect
+## Downloads
 
-| Mode | Linux | Windows | Android |
-|---|---|---|---|
-| Launcher lock | GUI and CLI tested | Cross-built, untested | Personal launcher, see report for test scope |
-| OS-enforced restriction | One fixed sample and separate guest in QEMU | Read-only AppLocker preview, untested | No enforcement in personal mode |
-| Encrypted vault | Import, restart, export, recovery and rotation tested | Same core, no Windows runtime test | Same Rust core via JNI, Storage Access Framework copies |
-| Platform authentication | Separate launcher passphrase | Optional additional Windows Hello launch check | Opt-in Keystore protection for password-assisted listing |
+Choose a build from [v0.1.0-alpha](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/tag/v0.1.0-alpha). Compare its SHA-256 with [SHA256SUMS](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/download/v0.1.0-alpha/SHA256SUMS) before running it. All desktop builds are unsigned.
 
-**Sharing an unlocked account is risky.** Anyone can bypass a launcher by opening an app directly, reuse a running session, see notifications, or change their own launcher settings. Only the separate-user Linux lab denies direct execution in its tested scope. Imported copies are encrypted. Other app data, originals and exported plaintext stay readable. Lock the vault before lending the device. A borrower can delete the file. Keep a separate verified backup.
+| Platform | Recommended test build | How to start |
+| --- | --- | --- |
+| Ubuntu x86-64 | **[Debian package](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/download/v0.1.0-alpha/RED-HARD-KISS-LOCKER-amd64.deb)** · GUI tested on Ubuntu 26.04.1 | Install the local file with APT and open it from Applications. |
+| Windows x64 | **[Portable ZIP](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/download/v0.1.0-alpha/RED-HARD-KISS-LOCKER-windows-x86_64.zip)** · native execution untested | Extract into a new folder and open the portable EXE in a test VM. |
+| Android 11+ · ARM64, x86-64 | [Build from source](docs/PLATFORMS.md#first-time-android-prefetch-with-connectivity) | Android APK pending release signing and device testing. |
 
-## Installation and removal
+<details>
+<summary>Other formats and installation details</summary>
 
-Use `cd dist && sha256sum -c SHA256SUMS` on Linux. Compare with [the handoff](CODEX_REPORT.md). Packages are for local review only. There are no automatic updates.
+- [Linux AppImage](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/download/v0.1.0-alpha/RED-HARD-KISS-LOCKER-x86_64.AppImage) · x86-64. Make it executable and use the tested extraction mode below. FUSE mounting is unverified.
+- [Linux portable tar.gz](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/download/v0.1.0-alpha/RED-HARD-KISS-LOCKER-linux-x86_64.tar.gz) · x86-64. Extract and run `./red-hard-kiss-locker`. The GUI needs glibc 2.35+, OpenGL and X11 or Wayland.
+- [Windows portable EXE](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/download/v0.1.0-alpha/RED-HARD-KISS-LOCKER-PORTABLE.exe) · x64. Standalone GUI, unsigned and untested on Windows. Setup is withheld pending installer inspection and native install/removal tests.
+- Android debug builds remain development-only. The unsigned app bundle is a store input.
+- [Installation and checksums](INSTALLATION.md) · [Release notes](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/download/v0.1.0-alpha/RELEASE_NOTES.md) · [Third-party notices](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/download/v0.1.0-alpha/THIRD-PARTY-NOTICES.txt)
 
-- **Linux x86-64** — Extract `RED-HARD-KISS-LOCKER-linux-x86_64.tar.gz` to a new private folder and run `./red-hard-kiss-locker` or `./rhk demo` inside it. Built on Ubuntu 26.04 with glibc. The GUI needs X11 or Wayland and OpenGL. File dialogs need a desktop portal. You can also type a full path. Keep vaults outside the installation directory.
-- **Windows x86-64** — Verify the ZIP with `Get-FileHash -Algorithm SHA256`, extract it, then run `.\red-hard-kiss-locker.exe` or `.\rhk.exe demo` in a disposable VM. The portable files are unsigned. No policy is installed.
-- **Android 11+ ARM64 or x86-64** — Use an isolated emulator. From the repository, run `adb -s emulator-5554 install dist/RED-HARD-KISS-LOCKER-android-debug.apk` after checking the test serial. This is a debug build. Use only local document providers. Back up the private vault externally and test restore before uninstalling.
-- To remove the portable desktop package, close the app and remove only its extracted folder. Read [uninstall and rollback](docs/UNINSTALL.md) before removing any test profile or Android app.
+</details>
 
-## Five-minute desktop walkthrough
+[All eligible desktop downloads in one ZIP](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/download/v0.1.0-alpha/RED-HARD-KISS-LOCKER-v0.1.0-alpha-PUBLIC.zip) · [Matching source and build inputs](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/download/v0.1.0-alpha/RED-HARD-KISS-LOCKER-v0.1.0-alpha-SOURCE.zip) · [Installation guide](https://github.com/JESAN-HR/RED-HARD-KISS-LOCKER/releases/download/v0.1.0-alpha/INSTALLATION.md)
 
-1. In a private disposable folder create a harmless sample text file. Open **Applications**, set a launcher passphrase, and add a trusted executable such as `/usr/bin/true`. Cancel a launch, then authenticate. A direct launch remains possible.
-2. In **Vault**, create a new file, use a different passphrase, and write down the one-time recovery key separately. The printable sheet is plaintext. Confirm you saved the key.
-3. In **Recovery**, unlock with the saved key. In **Vault**, import the sample. Confirm the original remains. Choose **Encrypted backup** and save to a new name.
-4. Lock, exit, restart, and select the retained file in **Recovery**. Change the password, lock again and reopen with the new password. Export to a fresh filename. Compare with `cmp original.txt exported.txt`.
-5. Test the older backup with its original credentials. To restore it, open it and save an encrypted copy to a different filename. Never overwrite the only good copy.
+## Quick start
 
-For suspected exposure, unlock the original, choose **Recovery → Migrate to new vault**, choose a new filename and a different password, and store the new recovery key separately. The desktop reads every entry back before publishing the new vault. Test both unlock methods before moving on. Existing copies remain usable with their original credentials.
+**Try the offline demo first.** It creates temporary files, checks an authorized launch and recovery, and compares the exported bytes. Run the command for your package in its extracted folder, or from any terminal after Debian installation.
 
-Android requires the separate launcher passphrase for each Add, Remove and Launch. Choose a local document first, then authenticate. If a transfer is interrupted, keep the original and inspect only the new destination in Files. Choose a fresh destination for the retry. After changing credentials, use **Verify & list files** and acknowledge the outcome.
+| Package | Command |
+| --- | --- |
+| Debian package | `rhk demo` |
+| Linux portable folder | `./rhk demo` |
+| AppImage | `./RED-HARD-KISS-LOCKER-x86_64.AppImage --appimage-extract-and-run --cli demo` |
+| Windows ZIP in PowerShell | `.\rhk.exe demo` |
 
-The CLI supports the core file and launcher operations. Migration is available in the desktop Recovery view. Run `rhk --help` for argument order. Passwords and keys are read from the terminal. Do not record the terminal during recovery setup.
+To try the interface, save a few words in `sample.txt` inside a disposable folder.
 
-## Source handoff
+1. Choose **Vault → Create vault**. Enter a new path and confirm a test password. Save the new recovery key separately. Review the warning and check each statement only if it is true.
+2. Choose **I understand — Create vault**. Unlock the new vault and import `sample.txt`. Keep the original.
+3. Select **Lock now**. Use **Recovery → Use recovery key** to reopen the same vault. Export the sample as `restored.txt`.
+4. Compare the two files with `cmp sample.txt restored.txt` on Linux or `Get-FileHash sample.txt,restored.txt` in PowerShell. They should match. Originals and exports remain readable.
+5. Save and verify an [external encrypted backup](docs/RECOVERY.md) before removing a copy.
 
-The source ZIP contains the verified Gradle wrapper and the original project tree. It excludes SDKs, caches, credentials, app packages and private vaults. Prepare build dependencies once using the [platform guide](docs/PLATFORMS.md#build-environment-and-offline-preparation). On a prepared Linux host, `python3 scripts/source.py` recreates the ZIP and `scripts/smoke-source.sh` tests it outside the checkout with networking isolated. See the [review report](CODEX_REPORT.md) for what ran on each platform.
+## Screenshots
 
-## Build, review and continue
+These are real Linux sessions with synthetic files. [View the gallery and native blur comparison](docs/GALLERY.md).
 
-- [Platform requirements, sources and offline builds](docs/PLATFORMS.md)
-- [Architecture](docs/ARCHITECTURE.md) · [File format](docs/VAULT-FORMAT.md) · [Credential recovery](docs/RECOVERY.md)
-- [Threat model](docs/THREAT-MODEL.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Dependency inventory](docs/DEPENDENCIES.md)
-- [Evidence and limitations](CODEX_REPORT.md) · [Milestones](PLAN.md)
+![KWin X11 with the live opacity control at 50 percent](docs/evidence/glass/kwin-x11-50.png)
+
+![Locked vault with separate unlock and create controls](docs/evidence/dark.png)
+
+![Verified, open vault showing a disposable example.txt and the Export button](docs/evidence/vault.png)
+
+## What works where
+
+| Capability | Linux | Windows | Android |
+| --- | --- | --- | --- |
+| Launcher passphrase and rule edits | GUI tested | Built, untested | Host logic tested |
+| Encrypted storage, offline recovery and backup | Runtime tested | Built, untested | JNI and host tests |
+| Migrate to a fresh vault and data key | Desktop tested | Built, untested | Use a verified backup on desktop |
+| Glass and optional blur | X11 and Wayland tested, KWin X11 blur tested | DWM untested | In-app blending only |
+| Biometrics | Unsupported | Optional Hello launch check, untested | Strong biometric file listing, device test pending |
+| OS enforcement | Separate-account lab fixture only | Read-only AppLocker preview | Unsupported |
+
+## Security
+
+No hosted backend is required. The app does not escrow keys. A document provider you select may synchronize files independently. A launcher cannot prevent direct access, stop already running applications or protect a shared unlocked account. There has been no independent security audit.
+
+[Threat model](docs/THREAT-MODEL.md) · [Private reporting guidance](SECURITY.md) · [Known issues](KNOWN_ISSUES.md) · [Backup and removal](docs/UNINSTALL.md)
+
+## Source builds
+
+The eframe/egui desktop and CLI call the shared Rust vault directly. The Compose app uses a Rust JNI bridge and local document providers. See the [architecture](docs/ARCHITECTURE.md) and [v1 format](docs/VAULT-FORMAT.md).
+
+With a current stable Rust toolchain and the [platform prerequisites](docs/PLATFORMS.md), run the following from the checkout. Initial dependency retrieval needs access to the package registries.
+
+```sh
+cargo fetch --locked
+cargo build --locked --offline --release --workspace
+./target/release/rhk demo
+```
+
+On Windows use `.\target\release\rhk.exe demo`. For Android see [SDK preparation and building](docs/PLATFORMS.md#first-time-android-prefetch-with-connectivity). The [alpha packaging guide](docs/RELEASE.md) covers the additional release inputs.
+
+## Next steps
+
+The next validation targets are native Windows installation and removal, signed Android restore and lifecycle tests, and broader Linux driver coverage. See [Contributing](CONTRIBUTING.md), [Changelog](CHANGELOG.md), [validation report](CODEX_REPORT.md) and [License](LICENSE). The project is GPL-3.0-only. Bundled dependencies retain their own licenses.

@@ -29,3 +29,13 @@
 - [ ] Arrange independent security review before production use. Managed-device features and threshold recovery remain outside the current personal build.
 
 Recompute the implementation identifier after source or allowlist changes. Refresh the affected evidence and use `scripts/source.py`, `scripts/smoke-source.sh`, `scripts/review.py` and `scripts/verify-handoff.py` in that order. Preserve any local edits when continuing.
+
+## First public alpha preparation
+
+- [x] Freeze the original nine-file distribution, verify the archive and examine nested formats. Keep the public candidate and private test files separate.
+- [x] Add the offline disclaimer, desktop and Android creation acknowledgements and CLI recovery guidance. Preserve the v1 format and existing access paths.
+- [x] Complete acknowledgement, compatibility, cancellation, device-independent Android and packaged desktop validation.
+- [x] Rebuild all formats with path remapping and notices. Inspect the installer and hold it pending native Windows tests.
+- [x] Review dependency rights and repository privacy. Check the curated release, corresponding source, GitHub preview and offline release gates. See [the review report](CODEX_REPORT.md) and [release procedure](docs/RELEASE.md).
+- [x] Keep the five eligible packages in an eleven-asset allowlist. Keep NSIS setup and all three Android builds private. Use the final local commit and private inventory for the dry run.
+- [ ] Obtain separate owner approval before any external action. Android release signing and installed testing require a later trusted environment.

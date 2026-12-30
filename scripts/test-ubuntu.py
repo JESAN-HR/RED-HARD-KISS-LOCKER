@@ -120,6 +120,12 @@ echo RHK_READY
         (work / label).write_bytes(source.read_bytes())
         fs(f"write {label} /rhk-{label}")
     fs("set_inode_field /rhk-prepare mode 0100600")
+    if os.environ.get("RHK_GUEST_PACKAGE"):
+        package = Path(os.environ["RHK_GUEST_PACKAGE"])
+        for exe in ("rhk", "red-hard-kiss-locker"):
+            (work/exe).write_bytes((package/exe).read_bytes())
+            fs(f"write {exe} /opt/{exe}")
+            fs(f"set_inode_field /opt/{exe} mode 0100755")
     return password
 
 
@@ -150,10 +156,10 @@ def trial(vm, password):
         vm.sendline("stty -echo; export TERM=dumb; PS1='LAB''> '")
         vm.expect_exact("LAB> ", timeout=90)
 
-    def run(command, expected=0):
+    def run(command, expected=0, timeout=120):
         print("Guest command", command)
         vm.sendline(command+"; echo __STATUS__$?")
-        vm.expect(r"__STATUS__(\d+)", timeout=120)
+        vm.expect(r"__STATUS__(\d+)", timeout=timeout)
         status = int(vm.match.group(1))
         result = vm.before.replace("\r", "").strip()
         print(result, "exit", status)
@@ -168,6 +174,15 @@ def trial(vm, password):
     identity = "id; grep -E '^(Uid|Gid|Groups|CapEff|CapBnd):' /proc/self/status; stat -c '%d:%i %u:%g %a' "+target
     login("labowner")
     run("grep PRETTY_NAME /etc/os-release; uname -r; setpriv --version; "+identity)
+    if os.environ.get("RHK_GUEST_PACKAGE"):
+        package = Path(os.environ["RHK_GUEST_PACKAGE"])
+        hashes = run("getconf GNU_LIBC_VERSION; sha256sum /opt/rhk /opt/red-hard-kiss-locker")
+        for exe in ("rhk", "red-hard-kiss-locker"):
+            check(hashlib.sha256((package/exe).read_bytes()).hexdigest() in hashes, "Guest executable mismatch")
+        dependencies = run("ldd -r /opt/red-hard-kiss-locker")
+        check("not found" not in dependencies and "undefined symbol" not in dependencies, "GUI dependencies")
+        check("Export matches byte for byte" in run("/opt/rhk demo", timeout=650), "CLI demo failed")
+        print("PASS signed guest CLI demo and GUI loader check")
     run("sudo /opt/lab/policy preview")
     baseline = run("getfacl -cn "+target)
     run("sudo /opt/lab/policy apply --owner-approved")

@@ -14,11 +14,16 @@ fn password() -> Result<Zeroizing<String>> {
     }
     Ok(a)
 }
-fn issue() -> Result<Zeroizing<String>> {
+fn issue(rotating: bool) -> Result<Zeroizing<String>> {
     let key = recovery_key()?;
+    let kind = if rotating {
+        "New replacement key. Rotation keeps the data key. Older copies need their old credentials."
+    } else {
+        "New vault recovery key. Use disposable files. Keep and test an external backup."
+    };
     // rpassword writes to the controlling terminal, independent of redirected stderr.
     let prompt = Zeroizing::new(format!(
-        "Store separately. Anyone with this key can unlock the vault.\n{}\nRetype saved recovery key: ",
+        "{kind}\nExperimental alpha, provided without warranty. Developers cannot reset either credential. Losing both may permanently prevent access. Reinstalling does not decrypt files. Cancel with an empty answer.\nStore separately. Anyone with this key can unlock the vault.\n{}\nRetype saved recovery key: ",
         key.as_str()
     ));
     if secret(&prompt)? != key {
@@ -66,13 +71,17 @@ fn run() -> Result<()> {
     let arg = |i: usize| args.get(i).map(String::as_str).ok_or(Error::Selection);
     if args.first().is_none_or(|a| a == "--help") {
         println!(
-            "RED-HARD-KISS-LOCKER\n  rhk demo\n  rhk create VAULT\n  rhk [--recovery] verify|list|password|rotate VAULT\n  rhk [--recovery] import|backup|restore VAULT FILE\n  rhk [--recovery] export VAULT INDEX NEW_FILE\n  rhk launcher-create PROFILE\n  rhk add PROFILE ABSOLUTE_EXE\n  rhk launch PROFILE INDEX\nIndex starts at 0. Copies leave plaintext. Launcher lock is bypassable by direct launch."
+            "RED-HARD-KISS-LOCKER\n  rhk demo\n  rhk disclaimer\n  rhk create VAULT\n  rhk [--recovery] verify|list|password|rotate VAULT\n  rhk [--recovery] import|backup|restore VAULT FILE\n  rhk [--recovery] export VAULT INDEX NEW_FILE\n  rhk launcher-create PROFILE\n  rhk add PROFILE ABSOLUTE_EXE\n  rhk launch PROFILE INDEX\nIndex starts at 0. Copies leave plaintext. Launcher lock is bypassable by direct launch."
         );
         return Ok(());
     }
     let rec = arg(0)? == "--recovery";
     let n = usize::from(rec);
     let cmd = arg(n)?;
+    if cmd == "disclaimer" {
+        print!("{}", include_str!("../../../DISCLAIMER.md"));
+        return Ok(());
+    }
     if cmd == "demo" {
         return demo();
     }
@@ -82,7 +91,7 @@ fn run() -> Result<()> {
     match cmd {
         "create" => {
             let pass = password()?;
-            Vault::create(path, &pass, &issue()?)
+            Vault::create(path, &pass, &issue(false)?)
         }
         "launcher-create" => Launcher::new(&password()?)?.save(path, false),
         "add" | "launch" => {
@@ -130,7 +139,7 @@ fn run() -> Result<()> {
                 "export" => vault.export(index()?, Path::new(arg(n + 3)?)),
                 "backup" | "restore" => vault.backup(Path::new(extra()?)),
                 "password" => vault.change_password(&password()?),
-                "rotate" => vault.rotate_recovery(&issue()?),
+                "rotate" => vault.rotate_recovery(&issue(true)?),
                 _ => Err(Error::Selection),
             }
         }

@@ -9,3 +9,7 @@ Use the stable Rust toolchain with rustfmt and Clippy. Keep source names lowerca
 5. Record exact commands, counts, environment and skipped cases in CODEX_REPORT.md. Update PLAN.md and release notes. Describe the specific security promise for every feature.
 
 The manually dispatched CI workflow is optional and has not been run. It does not enroll a device, change policies, publish artifacts or use production secrets.
+
+## First alpha checks
+
+Run `scripts/test-ui.sh warning` for the new acknowledgement flow. Include all 16 checkbox combinations and a fresh attempt after cancellation when changing that flow. Preserve access to existing files without acceptance. For a packaging change, follow [release preparation](docs/RELEASE.md), review the explicit source and release lists, and attach only sanitized results. Do not attach a vault or recovery sheet to a pull request. Use [security reporting guidance](SECURITY.md) for sensitive reports.

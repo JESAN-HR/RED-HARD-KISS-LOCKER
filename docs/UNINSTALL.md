@@ -1,5 +1,10 @@
 # Uninstall and rollback
 
+> [!WARNING]
+> **Experimental alpha. Use disposable files.** If you lose both your vault password and recovery key, the maintainers cannot restore access. Reinstalling the app or operating system will not decrypt your files. Save the key separately and test an external encrypted backup before uninstalling or clearing storage.
+>
+> Read the [data-loss disclaimer](../DISCLAIMER.md) and [recovery guide](RECOVERY.md).
+
 ## Desktop
 
 1. Finish any in-progress writes. Make an independent encrypted backup, reopen it and compare a disposable export before removal. Keep the saved recovery sheet elsewhere.
@@ -16,3 +21,7 @@ The Windows preview installs nothing. Removing a client would not remove an inde
 ## Android
 
 In the app, select **Choose encrypted backup destination**, use a trusted local provider and authenticate. Verify restore to a fresh private copy and keep a second copy offline. Uninstall normally through Settings. Android may remove all app-private vaults, preferences and Keystore keys. Reselect a surviving external document after reinstall and authenticate again. Android Private Space and other managed profiles have separate lifecycle rules. Removing a profile can delete everything inside it. No administrator enrollment, package suspension or uninstall block is part of this APK.
+
+## Public alpha packages
+
+On Ubuntu use `sudo apt remove red-hard-kiss-locker` after closing the app and testing an external backup. For a portable ZIP or tar archive, keep the verified vault outside the installation folder and delete only the extracted program files. For an AppImage, remove the file and any manually created menu entry. The Windows installer is not part of this alpha download. There is no acknowledgement requirement for removal.

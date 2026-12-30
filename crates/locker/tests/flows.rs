@@ -187,3 +187,20 @@ fn a5_recovery_rotation_and_a6_clean_preferences() {
     Vault::open(&p("restored"), PASS, false).unwrap();
     assert!(Vault::create(&p("v"), PASS, &k).is_err());
 }
+
+#[test]
+fn offline_disclaimer_matches_packaged_notice() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_rhk"))
+        .arg("disclaimer")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout)
+        .unwrap()
+        .replace("\r\n", "\n");
+    assert_eq!(
+        text,
+        include_str!("../../../DISCLAIMER.md").replace("\r\n", "\n")
+    );
+    assert!(output.stderr.is_empty());
+}

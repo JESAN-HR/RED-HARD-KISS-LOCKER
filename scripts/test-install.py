@@ -10,14 +10,16 @@ import secrets
 import argparse
 parser=argparse.ArgumentParser()
 parser.add_argument("--previous-package", type=Path, help="Trusted prior Linux tarball for v1 interoperability")
-previous=parser.parse_args().previous_package
+parser.add_argument("--package", type=Path, default=Path("dist/RED-HARD-KISS-LOCKER-linux-x86_64.tar.gz"))
+args=parser.parse_args()
+previous=args.previous_package
 with TemporaryDirectory() as tmp:
     root=Path(tmp)
     private=root/'vault.rhk'
     install=root/'RED-HARD-KISS-LOCKER'
     profile=root/'settings'
     def unpack():
-        with tarfile.open('dist/RED-HARD-KISS-LOCKER-linux-x86_64.tar.gz') as package:
+        with tarfile.open(args.package) as package:
             package.extractall(root,filter='data')
         assert (install/'red-hard-kiss-locker').is_file()
     def interact(args,replies,expected=0,exe=install/'rhk'):
@@ -53,6 +55,12 @@ with TemporaryDirectory() as tmp:
     assert (root/'exported').read_bytes()==original.read_bytes()
     print('PASS fresh portable install, unrelated password rejected, recovery export identical (250000 bytes)')
 
+    # Reject an unconfirmed replacement, then prove the old credential and content survive.
+    unchanged=private.read_bytes()
+    interact(["rotate",private],[("Vault passphrase:",passphrase),("Retype saved recovery key:","")],1)
+    assert private.read_bytes()==unchanged
+    interact(["--recovery","verify",private],[("Recovery key:",key)])
+    print("PASS cancelled replacement left original bytes and previous recovery credential intact")
     if previous:
         prior=root/"prior"
         prior.mkdir()

@@ -9,7 +9,7 @@ export CARGO_NET_OFFLINE=true
 python3 scripts/source.py --check
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-unzip -qq RED-HARD-KISS-LOCKER-SOURCE.zip -d "$tmp"
+unzip -qq "${RHK_HANDOFF_DIR:-$PWD}/RED-HARD-KISS-LOCKER-SOURCE.zip" -d "$tmp"
 cd "$tmp/RED-HARD-KISS-LOCKER"
 test -x android/gradlew && test -x scripts/android-native.sh
 # Prove the check rejects the exact omission in the original handoff and

@@ -36,3 +36,14 @@ tasks.register("checkNativeVault") {
     }
 }
 tasks.named("preBuild").configure { dependsOn("checkNativeVault") }
+
+// Only these reviewed local documents enter assets. Never package the repository root.
+def legalAssets = tasks.register("copyLegalAssets", Sync) {
+    from(rootProject.projectDir.parentFile) {
+        include "DISCLAIMER.md", "LICENSE", "docs/ANDROID-NOTICES.md", "docs/APACHE-2.0.txt"
+    }
+    into(layout.buildDirectory.dir("generated/offlineNotices"))
+}
+android.sourceSets.main.assets.srcDir(legalAssets.map { it.destinationDir })
+tasks.named("preBuild").configure { dependsOn(legalAssets) }
+android.sourceSets.main.assets.srcDir("generated-notices")

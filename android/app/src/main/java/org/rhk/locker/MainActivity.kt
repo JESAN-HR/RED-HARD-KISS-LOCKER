@@ -13,6 +13,11 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.core.content.edit
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -48,14 +53,14 @@ class MainActivity : ComponentActivity() {
     private var focusedEntry by mutableStateOf<Any?>(null)
     private var authenticating by mutableStateOf(false)
     private val sensitive get() = focusedEntry != null || busy || authenticating ||
-        pass.isNotEmpty() || confirm.isNotEmpty() || newPass.isNotEmpty() || recovery.isNotEmpty()
+        pass.isNotEmpty() || confirm.isNotEmpty() || newPass.isNotEmpty() || issued != null
     private var notice by mutableStateOf("")
     private var busy by mutableStateOf(false)
     private var pass by mutableStateOf("")
     private var confirm by mutableStateOf("")
     private var newPass by mutableStateOf("")
-    private var recovery by mutableStateOf("")
-    private var saved by mutableStateOf(false)
+    private var issued by mutableStateOf<PendingKey?>(null)
+    private var reading by mutableStateOf(false)
     private var useKey by mutableStateOf(false)
     private var names by mutableStateOf(listOf<String>())
     private var rules by mutableStateOf(setOf<String>())
@@ -128,7 +133,7 @@ class MainActivity : ComponentActivity() {
         busy = false
         bio.cancel()
         authenticating = false
-        pass=""; confirm=""; newPass=""; recovery=""; saved=false; names=emptyList()
+        pass=""; confirm=""; newPass=""; issued=null; reading=false; names=emptyList()
         selection = null
         if (!keepPicker) {
             pendingPick = null
@@ -197,7 +202,7 @@ class MainActivity : ComponentActivity() {
         }
         if ((cmd=="create" || cmd=="setup") && !validPass(pass,confirm) ||
             cmd=="password" && !validPass(newPass,confirm) ||
-            (cmd=="create" || cmd=="rotate") && (!saved || recovery.isEmpty())) {
+            (cmd=="create" || cmd=="rotate") && (reading || issued?.ready(cmd) != true)) {
             supplied?.fill(0)
             notice="Confirm a 12+ byte passphrase and save any new recovery key."
             return
@@ -209,12 +214,16 @@ class MainActivity : ComponentActivity() {
             else -> directory
         }
         val input=supplied ?: pass.toByteArray()
-        val other=when(cmd) { "password"->newPass; "create","rotate"->recovery; else->"" }.toByteArray()
+        val other=when(cmd) {
+            "password" -> newPass.toByteArray()
+            "create","rotate" -> issued?.take(cmd) ?: run { input.fill(0); return }
+            else -> byteArrayOf()
+        }
         val ticket = owner.begin()
         val output = cmd == "backup" || cmd == "export"
         pass=""; confirm=""; newPass=""; names=emptyList(); busy=true; notice="Working locally…"
         selection=null
-        recovery=""; saved=false
+        issued=null; reading=false
         LocalWork.queue.execute {
             val commit = VaultCommit(folder) { dir ->
                 check(dir.isDirectory)
@@ -276,7 +285,7 @@ class MainActivity : ComponentActivity() {
                 }.onSuccess { (response,receipt) ->
                     notice="Complete. Vault locked."
                     when(cmd) {
-                        "issue" -> { recovery=response; saved=false; notice="Save this key separately." }
+                        "issue" -> { issued=PendingKey(response, current.isEmpty()); notice="Save this new key separately." }
                         "create","restore" -> { choose(folder.name); page=1; notice="Private copy ready. Save an external encrypted backup." }
                         "list" -> {
                             val list=JSONArray(response)
@@ -317,18 +326,43 @@ class MainActivity : ComponentActivity() {
             colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=fill,unfocusedContainerColor=fill),
             label={ Text(title) },visualTransformation=PasswordVisualTransformation())
     }
-    @Composable private fun Act(label:String,action:()->Unit) {
-        Button(onClick=action, enabled=!busy && !authenticating && pendingPick==null,
+    @Composable private fun Act(label:String,allowed:Boolean=true,action:()->Unit) {
+        Button(onClick=action, enabled=allowed && !busy && !authenticating && pendingPick==null,
             colors=ButtonDefaults.buttonColors(containerColor=Color(0xffca1d3e), contentColor=Color.White)
         ) { Text(label) }
     }
-    @Composable private fun KeyIssue() {
-        if (recovery.isEmpty()) Act("Generate offline key") { runAction("issue") }
-        else {
-            Text("Anyone with this key can read your vault. Store it separately. Leaving this screen clears it.")
-            SelectionContainer { Text(recovery) }
-            Row { Checkbox(saved,{saved=it}); Text("I saved the key separately.") }
+    @Composable private fun Check(key: PendingKey, index: Int, label: String) {
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(
+            value=key.checked(index), role=Role.Checkbox, enabled=!busy,
+            onValueChange={ if (issued === key) key.toggle(index) }
+        ), verticalAlignment=Alignment.CenterVertically) {
+            Checkbox(checked=key.checked(index),onCheckedChange=null)
+            Text(label, Modifier.weight(1f).padding(start=12.dp))
         }
+    }
+    @Composable private fun KeyIssue() {
+        val key = issued
+        if (key == null) {
+            Act(if (current.isEmpty()) "Generate offline key" else "Generate replacement key") { runAction("issue") }
+            return
+        }
+        Text(if (current.isEmpty()) "New vault recovery key" else "New replacement key • old backups keep their old credentials",
+            style=MaterialTheme.typography.titleMedium)
+        Text("Anyone with this key can read your vault. Store it separately. Leaving setup clears it.")
+        SelectionContainer { Text(key.value) }
+        if (current.isNotEmpty()) Check(key,1,"I saved the new replacement key separately.")
+    }
+    @Composable private fun Disclaimer() {
+        BackHandler { reading=false }
+        TextButton(onClick={reading=false}) { Text("Back") }
+        if (issued != null) TextButton(onClick={lock()}) { Text("Cancel") }
+        val lines = remember { assets.open("DISCLAIMER.md").bufferedReader().use { it.readLines() } }
+        for (line in lines.filter { it.isNotBlank() }) {
+            if (line.startsWith("#")) Text(line.trimStart('#',' '),Modifier.semantics { heading() },
+                style=MaterialTheme.typography.titleMedium)
+            else Text(line.replace("**","").replace("[LICENSE](LICENSE)","LICENSE"))
+        }
+        TextButton(onClick={reading=false}) { Text("Return") }
     }
     @Composable private fun Credentials() {
         Row { Checkbox(useKey,{useKey=it;pass=""}); Text("Use offline recovery key") }
@@ -362,12 +396,23 @@ class MainActivity : ComponentActivity() {
             KeyIssue()
             Entry("New passphrase",pass){pass=it}
             Entry("Confirm",confirm){confirm=it}
-            Act("Create private vault"){runAction("create")}
+            issued?.let { key ->
+                Text("Important recovery warning",Modifier.semantics { heading() },
+                    style=MaterialTheme.typography.titleLarge)
+                Text("Developers cannot reset vault credentials. Losing both may permanently lock you out.")
+                TextButton(onClick={reading=true}) { Text("Read full disclaimer") }
+                PendingKey.labels.forEachIndexed { i,label -> Check(key,i,label) }
+                Act("I understand — Create vault", key.ready("create") && validPass(pass,confirm)) {
+                    if (issued === key) runAction("create")
+                }
+                TextButton(onClick={lock()}) { Text("Cancel") }
+            }
             Act("Select retained encrypted vault"){pick("restore")}
         } else {
             Credentials()
             Act("Verify & list files"){runAction("list")}
             Act("Select file to import"){pick("import")}
+            Text("Test a separate backup before uninstalling. Exports are readable. A provider may retain partial output even if you cancel.")
             Act("Choose encrypted backup destination"){pick("backup", suggested="backup.rhk")}
             names.forEachIndexed { i,name ->
                 Text("Encrypted vault • $name")
@@ -382,14 +427,15 @@ class MainActivity : ComponentActivity() {
         }
     }
     @Composable private fun Recovery() {
-        Text("Changing credentials keeps the data key. Old backups keep old credentials. For a suspected leak, migrate a verified backup to a new vault on desktop. Without either credential the old vault cannot be unlocked.")
+        Text("Changing credentials keeps the data key. Old backups keep old credentials. For a suspected leak, migrate a verified backup to a new vault on desktop. If both credentials are lost, developers cannot reset them. Keep the old file and test an external backup.")
         if(current.isNotEmpty()) {
             Credentials()
             Entry("New password",newPass){newPass=it}
             Entry("Confirm new password",confirm){confirm=it}
             Act("Replace password"){runAction("password")}
             KeyIssue()
-            Act("Rotate recovery key"){runAction("rotate")}
+            Act("Rotate recovery key", issued?.ready("rotate") == true){runAction("rotate")}
+            if (issued != null) TextButton(onClick={lock()}) { Text("Cancel") }
         }
         Act("Start fresh or restore • preserve old vault"){choose("");page=1}
         noBackupFilesDir.listFiles()?.filter { File(it,"vault.rhk").isFile }?.forEach { file ->
@@ -397,6 +443,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     @Composable private fun Settings() {
+        TextButton(onClick={reading=true},enabled=!busy) { Text("Security & Disclaimer") }
         Row { Switch(dark,{dark=it; prefs.edit { putBoolean("dark",dark) }});Text("Dark theme") }
         Text("Locks after two minutes or on backgrounding. Only use local document providers. Cloud providers can sync files independently.")
         if(current.isNotEmpty()) {
@@ -474,7 +521,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            val scroll = key(page,reading) { rememberScrollState() }
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll),
                 verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Text(tabs[page],Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall)
@@ -500,7 +548,7 @@ class MainActivity : ComponentActivity() {
                     border=BorderStroke(1.dp,MaterialTheme.colorScheme.onSurface.copy(alpha=0.14f))) {
                     Column(Modifier.fillMaxWidth().padding(16.dp),
                         verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                        when(page) { 0->Actions();1->Files();2->Recovery();else->Settings() }
+                        if (reading) Disclaimer() else when(page) { 0->Actions();1->Files();2->Recovery();else->Settings() }
                     }
                 }
             }

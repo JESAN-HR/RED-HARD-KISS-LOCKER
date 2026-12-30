@@ -1,0 +1,9 @@
+# Alpha limitations
+
+- **Test with disposable files.** There is no independent security audit, key escrow or remote reset. Keep a separate verified backup. See the [disclaimer](DISCLAIMER.md).
+- Direct launching and existing sessions bypass the launcher. Neither the Linux account lab nor the Windows policy preview is installed by these packages. Originals, exports and files held by other apps remain readable.
+- Lock and cancellation can race with the final write. A provider may retain empty or partial output. Inspect only the new destination, retain the last good backup and retry to a new file. The recovery guide covers [interrupted operations](docs/RECOVERY.md#interrupted-operations).
+- Linux x86-64 requires glibc 2.35+ for the GUI. Ubuntu 26.04.1 was tested using virtual displays. Loading with older system libraries does not verify the desktop stack. FUSE mounting was unavailable. Use the documented extraction mode. The Wayland compositors tested did not advertise native blur. KWin X11 blur worked.
+- Windows builds are unsigned. Native execution, DWM, Hello and installation/removal remain unverified. Setup is withheld because 7-Zip reports `BadCmd=13` and no disposable Windows VM is available.
+- Android APK pending release signing and device testing. The API 35 software emulator failed to complete boot in an earlier test. There is no KVM acceleration or approved test phone. No installed UI, strong biometric enrollment, rotation, provider or clean restore result is claimed.
+- Full opacity cannot prevent screen recording or someone reading your display. Use a private screen. Screen-reader speech and device-specific text scaling still need testing on real systems.

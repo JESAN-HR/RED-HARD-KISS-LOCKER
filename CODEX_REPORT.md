@@ -1,4 +1,58 @@
-# RED-HARD-KISS-LOCKER review handoff
+# RED-HARD-KISS-LOCKER v0.1.0-alpha release review
+
+**Local candidate · 30 December 2026 · Use disposable files.** [Read the warning](DISCLAIMER.md) and [test recovery](docs/RECOVERY.md) before importing anything. Only the owner can authorize external publication. No production signing, remote tag, upload, visibility change or host policy operation was performed.
+
+## Reviewed changes
+
+The starting point was local main at `b949d05d6e92d52546380d16fee97c414165bfbf`. The new candidate includes the desktop, CLI and Compose changes, regression tests, local license assets, packaging, download verification, repository templates and documentation. The final commit and tree are recorded outside Git in the candidate's private reviewed-inputs.json and in the matching source ZIP. This avoids a self-referential commit ID. The code and packaging fingerprint includes the source allowlist, executable bits and bundled notice texts. Run `python3 scripts/source.py --id` to compare it with [alpha evidence](docs/evidence/alpha.txt).
+
+~~~text
+649d4e910ec273c124e497fb2669bc6042381dc803386fe74c70332e17fd4d8e  RED-HARD-KISS-LOCKER-public-alpha-implementation
+~~~
+
+- Desktop creation and fresh migration require the current key, matching inputs and all four answers. The form and submit handler enforce them independently. Back retains the current issuance. Cancel, focus loss, lock, leaving the action or a new key clears the answers. Replacement has its own save confirmation. Security & Disclaimer in Settings reads the full local notice. Existing vault operations remain independent.
+- Android binds answers to one pending key and consumes it once. The checkbox row has an accessible role. Settings and creation both read the bundled notice. Provider interruptions retain the existing unverified-output marker. Backup and export warn that external bytes may remain. Android private storage and keystore material can disappear on uninstall.
+- CLI creation and replacement warn before private key re-entry. The offline `rhk disclaimer` command prints the bundled text. Existing v1 data, launcher separation, worker cancellation, biometrics and the glass rendering path were preserved. The CLI and desktop share the unchanged vault implementation.
+
+## Checks performed
+
+All vault fixtures and user profiles used for these checks were disposable. Prior reports and screenshots below are historical evidence. They do not establish the status of the current binaries.
+
+| Area | Commands and observed results |
+| --- | --- |
+| Rust | `scripts/check.sh` passed formatting, strict workspace Clippy, 16 release tests, build and the offline demo. Windows GNU desktop Clippy also passed with warnings denied. Testing the packaged CLI found a stray path requirement for the disclaimer. It was corrected, covered by an exact-output test and both desktop targets were rebuilt. |
+| Recovery | Desktop and Android JVM tests exercise all 16 checkbox masks and one-use submission. The desktop tests cover reset, replacement, lock and duplicate rejection. The migration test verifies independent new material and the original. Storage tests exercise interrupted writes. The CLI integration test cancelled a replacement and checked the original bytes and old recovery credential. |
+| Live controls | `scripts/release/display.sh warning` exercised blank and partial click, Enter and modified Enter, all four answers, local notice and return, compact scrolling, Escape, fresh attempt, one creation and clean preferences. A timing failure during concurrent builds was reproduced and the input driver was changed to wait for the review screen and hold mouse presses. The isolated rerun passed. Extra Xvfb checks exercised two zoom increments, scroll and cancellation. A private AT-SPI registry reported four named checkboxes and one create button. Tab and Space toggled all four. The initial bus could not auto-start its registry, so the successful run started one in the disposable session. No speech or Android TalkBack result is claimed. Opaque body and default primary label contrast ratios from the palette are 16.7 to 1 and 5.59 to 1. |
+| Linux GUI | `scripts/release/display.sh plain glass x11 wayland opaque kwin kwin-x11` and `scripts/release/package-ui.sh image deb tar` passed on Ubuntu 26.04.1 virtual displays. The checks cover launcher authentication, exports, lock and focus cancellation, themes, the real desktop under glass, protected password and key views, no click-through, X11 compositor loss and KWin X11 blur. The 20% trial restored its setting. Native Wayland blur was unavailable. |
+| Linux packages | `scripts/release/verify-linux.sh` compared extracted payloads, dependency resolution, hashes, desktop entries and CLI demos. APT simulation and `unshare --user --map-root-user --net bash scripts/release/dpkg-test.sh` passed install, removal, reinstall and synthetic vault retention. The fixture used an isolated dpkg database. The AppImage passed extract-and-run. Direct FUSE mounting is untested. |
+| Compatibility | `python3 scripts/test-install.py --package CURRENT --previous-package PRIOR` passed with both the original distribution tar and the earlier v1 tar. Bidirectional reads and 250,000-byte recovery export comparisons passed. A Linux JVM exercised the Rust JNI bridge. A network-syscall trace of the CLI demo was empty. This observation applies only to that run. |
+| Linux guests | `scripts/test-vm.sh` and `RHK_GUEST_PACKAGE=.tools/public-alpha/linux python3 -u scripts/test-ubuntu.py` passed the isolated sample-account and rollback checks. The signed Ubuntu 24.04.5 console guest verified binary hashes, CLI demo and GUI loader. Ubuntu 22.04 sysroot loader checks and CLI demo passed. Maximum referenced glibc versions were 2.34 for CLI and 2.35 for GUI. Neither older environment was a desktop trial. |
+| Windows | `scripts/release/windows.sh` and `python3 scripts/release/verify-win.py` rebuilt and inspected x64 PE headers, system imports, seven icon sizes, versions, notices, ZIP and setup payloads. All are unsigned. Windows execution, DWM, Hello and installation remain untested. |
+| Android | `scripts/build-android.sh`, Gradle release unit tests, lint, APK and bundle assembly, `scripts/verify-apk.sh` and `python3 scripts/release/verify-android.py` passed. Fifteen JVM tests ran for each variant. Both lint reports were clean. Checked org.rhk.locker, code 1, version 0.1.0, minimum API 30 and target API 35, biometric and private receiver permissions, no INTERNET, both ABI libraries, JNI, ELF alignment, uncompressed 16 KiB APK offsets, DEX, licenses, CRC and bundletool validation. The debuggable APK uses v2 debug signing. Only its public fingerprint is recorded privately. The non-debuggable APK and store bundle are unsigned. |
+| Source and repository | `scripts/source.py`, `scripts/review.py`, `scripts/verify-handoff.py`, `scripts/release/audit.py` and `scripts/release/test_release.py` cover paths, bytes, wrapper pinning, permissions, notice fingerprint, evidence, link case, images, approval guards and tracked history. The checksum-pinned URL parser fixtures include example userinfo syntax. They were distinguished from personal credentials. This marker scan and manual review has not been independently audited. |
+
+### Extracted source and release checks
+
+A clean source extraction built with only loopback in a disposable user and network namespace. The original wrapper ran and both a missing wrapper and a substituted one were rejected. Rust library tests, both Android native targets, debug JVM tests, lint and APK assembly, signing verification, alignment and JNI checks passed. Gradle reported non-fatal SDK XML tooling skew and a metrics directory permission warning inside the isolated account. No host permissions were changed.
+
+The project-only source handoff contains 163 files and the documentation review ZIP contains 69. The public source ZIP adds checked external inputs for 286 desktop dependencies plus the runtime and FUSE sources. The registry package checks use Cargo.lock. Source comparisons preserve executable flags, and the Windows wrapper text uses Git’s LF representation. The public ZIP is built from five desktop files, notices, guides and its own manifest. The outer manifest covers the other ten assets. The offline rejection tests exercised changes, unlisted files, symlinks, non-drafts and digest mismatches.
+
+## Installer investigation
+
+7-Zip 26.00 reported `NSIS-3 Unicode 64-bit BadCmd=13` on both the original and rebuilt installer. Test and extraction returned success. The native NSIS CRC32, asInvoker manifest, per-user registration, shortcuts and seven shared payload files were checked against the portable inputs. The script has no recursive delete or vault removal. The uninstall page now reminds the user to verify a backup.
+
+A reduced wizard with file payloads removed still produced the warning in both x86 and amd64 Unicode builds. Minimal empty and SetRegView-only samples did not. The [7-Zip NSIS reader](https://github.com/ip7z/7zip/blob/main/CPP/7zip/Archive/Nsis/NsisIn.cpp) uses FindBadCmd to compare the highest populated parameter with its command table. Index 13 maps to EW_SETFLAG in that interpretation, with four expected parameters at most. This points to script interpretation and does not establish the cause or prove harmlessness. Keep setup out until the warning is resolved and a disposable Windows VM proves install, launch, shortcut handling, uninstall and vault retention.
+
+## Release disposition
+
+See [installation](INSTALLATION.md), [release notes](docs/RELEASE_NOTES.md), [gallery](docs/GALLERY.md), [licensing and rebuild details](docs/RELEASE.md) and [Android owner checklist](docs/ANDROID-SIGNING.md). The nine previous artifacts are superseded and preserved. All nine replacements were built. Five unsigned desktop formats qualify for the local preview. The installer is held. The Android development APK is internal. The mobile release APK needs authorized signing and installed validation. The unsigned AAB is a store input. The earlier software emulator failed to complete boot. No accelerated guest or authorized phone was available. Biometric, provider, device rotation, external restore, uninstall and reinstall tests remain open.
+
+The GFM preview was rendered locally with cmark-gfm and inspected in light and dark Chrome at desktop and narrow widths including a 390-pixel frame. The gallery uses genuine earlier Linux captures. No Windows or Android screenshot is implied. The proposed 11 asset links are checked against the allowlist and verified origin. No authenticated GitHub CLI was configured. Remote draft and tag state and public URL checks are pending. The default local release workflow never contacts GitHub.
+
+## Historical implementation handoff
+
+The remainder preserves earlier results, versions, identifiers and limitations for comparison. Current release decisions and test counts above take precedence.
+
 
 **30 December 2026 · Testable alpha for synthetic data.** The desktop launcher, restricted-account experiment and encrypted vault have separate boundaries. Opening an app directly bypasses launcher rules. Removing the launcher removes that gate. A vault protects only its encrypted contents. Keep a verified independent backup and separate recovery material.
 

@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 from PIL import Image
 
-from source import NAME, ROOT, inputs, snapshot, verify, check, require
+from source import HANDOFF, NAME, ROOT, inputs, snapshot, verify, check, require
 
 
 def check_images(archive):
@@ -41,8 +41,8 @@ os.chdir(ROOT)
 files = list(inputs())
 check(files)
 revision = snapshot(files)
-source = Path(NAME+"-SOURCE.zip")
-review = Path(NAME+"-REVIEW.zip")
+source = HANDOFF / (NAME+"-SOURCE.zip")
+review = HANDOFF / (NAME+"-REVIEW.zip")
 verify(source, files)
 with ZipFile(source) as src, ZipFile(review) as rev:
     require(rev.testzip() is None, "Review CRC failure")
@@ -60,7 +60,7 @@ with ZipFile(source) as src, ZipFile(review) as rev:
                     require((ROOT / name).parent.joinpath(path).resolve().relative_to(ROOT).as_posix()
                             in required, f"Unresolved review link {name} {link}")
     require(revision in rev.read("CODEX_REPORT.md").decode(), "Wrong report revision")
-    require(revision in rev.read("docs/evidence/source.txt").decode(), "Wrong smoke-test revision")
+    require(revision in rev.read("docs/evidence/alpha.txt").decode(), "Wrong smoke-test revision")
     check_images(rev)
 print("PASS", len(files), "source and", len(names), "review entries, CRC, links and implementation", revision)
 for path in [source, review]:

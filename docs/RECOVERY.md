@@ -1,5 +1,10 @@
 # Recovery drill
 
+> [!WARNING]
+> **Experimental alpha. Use disposable files.** If you lose both your vault password and recovery key, the maintainers cannot restore access. Reinstalling the app or operating system will not decrypt your files. Save the key separately and test an external encrypted backup before uninstalling or clearing storage.
+>
+> Read the [data-loss disclaimer](../DISCLAIMER.md) and [recovery guide](RECOVERY.md).
+
 1. Use a new local path. Store the displayed 64-character key separately before confirming. The desktop can save a printable plaintext sheet to a chosen removable destination. The CLI asks for the key again. Anyone holding it and a vault copy can read the files. Do not photograph, log or paste it into an online service.
 2. Import a disposable sample. Lock and use **Recovery** or `rhk --recovery verify VAULT`. Export and compare the bytes. Keep the original until you have tested recovery and an independent backup.
 3. If the password is lost, unlock with the key and choose **Change password** or run `rhk --recovery password VAULT`. Verify the new password. Rotate the recovery key only after storing the replacement safely. The CLI command is `rhk rotate VAULT`.
