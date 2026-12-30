@@ -1,4 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+#[cfg(target_os = "linux")]
+mod brave;
 mod catalog;
 mod glass;
 mod launcher_ui;
@@ -149,6 +151,8 @@ struct Desktop {
     profile: PathBuf,
     apps: Option<Launcher>,
     catalog: catalog::Catalog,
+    #[cfg(target_os = "linux")]
+    brave: brave::Guard,
     gate: Option<Gate>,
     focus_pin: bool,
     enable_reset: bool,
@@ -194,6 +198,8 @@ impl Desktop {
             profile,
             apps,
             catalog: catalog::Catalog::default(),
+            #[cfg(target_os = "linux")]
+            brave: brave::Guard::default(),
             gate,
             focus_pin: true,
             reset_confirmed: false,
@@ -634,7 +640,7 @@ impl Desktop {
         intro(
             ui,
             "Encrypted vault",
-            "Only imported copies are encrypted. The originals, exports and data held by other apps remain readable.",
+            "A vault is a password-protected file containing encrypted copies of files you import. Originals, exports and browser data stay outside it.",
         );
         if let Some(v) = self.vault.as_mut() {
             let rows = v.entries().unwrap_or_default().to_vec();

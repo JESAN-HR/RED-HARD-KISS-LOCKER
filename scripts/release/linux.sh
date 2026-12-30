@@ -4,7 +4,7 @@ set -eu
 export CARGO_TARGET_DIR="$CARGO_TARGET_DIR-linux"
 mkdir -p "${RHK_RELEASE_WORK:-$PWD/.tools/public-alpha}/linux" "${RHK_LINUX_OUT:-$PWD/dist/github-alpha/private/LINUX}"
 a="${RHK_RELEASE_WORK:-$PWD/.tools/public-alpha}"
-for p in red-hard-kiss-locker locker; do
+for p in red-hard-kiss-locker locker rhk-brave-guard; do
  x=$p; if [ "$p" = locker ]; then x=rhk; fi
  cargo rustc --offline --locked --release -p "$p" --bin "$x" -- -C linker="$PWD/scripts/release/linker.sh" -C linker-flavor=gcc
  cp "$CARGO_TARGET_DIR/release/$x" "$a/linux/"
@@ -20,6 +20,12 @@ app="$a/AppDir"
 tarbase="$a/portable/$n"
 mkdir -p "$d"/{DEBIAN,usr/bin,usr/share/{applications,icons/hicolor/{scalable,256x256}/apps,doc/red-hard-kiss-locker}} "$app" "$tarbase"
 install -m 755 "$a/linux/"{red-hard-kiss-locker,rhk} "$d/usr/bin/"
+install -Dm755 "$a/linux/rhk-brave-guard" "$d/usr/lib/$id/rhk-brave-guard"
+install -Dm644 scripts/release/rhk-brave@.service "$d/usr/lib/systemd/system/rhk-brave@.service"
+install -Dm644 scripts/release/org.rhk.locker.policy "$d/usr/share/polkit-1/actions/org.rhk.locker.policy"
+for hook in postinst prerm postrm; do
+    install -m755 "scripts/release/brave-$hook.sh" "$d/DEBIAN/$hook"
+done
 install -m 644 "$a/$id.svg" "$d/usr/share/icons/hicolor/scalable/apps/"
 install -m 644 "$a/$id.png" "$d/usr/share/icons/hicolor/256x256/apps/"
 install -m 644 "$a/docs/"* "$d/usr/share/doc/$id/"
@@ -46,12 +52,13 @@ Priority: optional
 Architecture: amd64
 Maintainer: RED-HARD-KISS-LOCKER contributors
 Installed-Size: $(du -sk "$d/usr"|cut -f1)
-Depends: libc6 (>= 2.35), libgcc-s1, libegl1, libgl1, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxext6, libxfixes3, libxi6, libxkbcommon0, libxkbcommon-x11-0, libxrandr2, libxrender1
+Depends: libc6 (>= 2.35), libgcc-s1, libegl1, libgl1, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxext6, libxfixes3, libxi6, libxkbcommon0, libxkbcommon-x11-0, libxrandr2, libxrender1, systemd, polkitd, pkexec
 Recommends: xdg-desktop-portal
 Description: Offline encrypted vault and authenticated launcher (alpha)
  Includes an eframe desktop interface and the rhk command-line utility.
  Requires a graphical session with OpenGL for the desktop interface.
- Launcher rules apply only to requests made inside the application.
+ Optional Brave system lock uses Linux execution checks and Polkit.
+ Other PIN shortcuts apply only inside the launcher.
 END
 (cd "$d"; find usr -type f -print0 | sort -z | xargs -0 md5sum >DEBIAN/md5sums)
 dpkg-deb --build --root-owner-group -Zxz -z6 "$d" "$out/$n-amd64.deb"
@@ -72,7 +79,10 @@ only the extracted program files. Keep your verified backups and credentials.
 Launcher rules apply only inside the app. Originals stay readable.
 END
 tar --sort=name --owner=0 --group=0 --numeric-owner -C "$a/portable" -czf "$out/$n-linux-x86_64.tar.gz" "$n"
-cp -a "$d/usr" "$app/"
+# The privileged integration is installed only through dpkg.
+mkdir -p "$app/usr/share"
+cp -a "$d/usr/bin" "$app/usr/"
+cp -a "$d/usr/share/"{applications,icons,doc} "$app/usr/share/"
 cp "$d/usr/share/applications/$id.desktop" "$a/$id.png" "$app/"
 cp docs/APPIMAGE-NOTICES.txt "$app/usr/share/doc/$id/APPIMAGE-RUNTIME-LICENSE.txt"
 ln -sfn "$id.png" "$app/.DirIcon"

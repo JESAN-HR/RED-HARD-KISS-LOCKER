@@ -17,7 +17,7 @@ DIST_SHA = "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6"
 BLOCKED = {".git", ".gradle", ".tools", "target", "dist", "build", ".kotlin", "jniLibs",
            ".aws", ".codex", ".agents", "__pycache__", "sdk", "ndk", "local.properties"}
 TEXT = {"", ".md", ".properties", ".rs", ".toml", ".lock", ".java", ".gradle", ".kt",
-        ".xml", ".txt", ".ps1", ".bat", ".py", ".sh", ".yml", ".nsi"}
+        ".xml", ".txt", ".ps1", ".bat", ".py", ".sh", ".yml", ".nsi", ".service", ".policy"}
 
 
 def require(ok, message):

@@ -5,7 +5,11 @@
 >
 > Read the [data-loss disclaimer](../DISCLAIMER.md) and [recovery guide](RECOVERY.md).
 
-## Desktop
+## Linux DEB with Brave system lock
+
+Use **Disable system lock** before removal or run `sudo systemctl disable --now "rhk-brave@$(id -u).service"` from the affected account. Run `sudo -k` to clear cached authorization and then `sudo apt remove red-hard-kiss-locker`. Removal stops the package services. Linux controls administrative authentication. The launcher PIN cannot block removal. See [Brave lock scope and recovery](BRAVE.md).
+
+## Portable desktop
 
 1. Finish any in-progress writes. Make an independent encrypted backup, reopen it and compare a disposable export before removal. Keep the saved recovery sheet elsewhere.
 2. Lock and close the application. Remove the extracted **program folder only**. No background service or updater was installed. Removing a launcher never closes running applications. Direct invocation remains possible.

@@ -5,6 +5,10 @@
 >
 > Read the [disclaimer](DISCLAIMER.md) and [recovery drill](docs/RECOVERY.md) in the desktop bundle.
 
+## Local kiss 0.3 DEB
+
+For the optional Brave launch service, choose the [Linux preview installation and rollback guide](docs/BRAVE.md). Earlier packages and portable builds do not install this integration.
+
 ## Verify your download
 
 Use a fresh directory. From this release, save the SHA256SUMS file alongside your chosen download. The outer manifest covers individual assets including the complete public ZIP. A second manifest inside the ZIP covers the extracted files. Compare against a trusted copy. Checksums alone cannot verify publisher identity.

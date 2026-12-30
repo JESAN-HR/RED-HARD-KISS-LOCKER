@@ -2,6 +2,15 @@
 
 **30 December 2026 · Offline alpha.** Continue from the existing Rust workspace and Kotlin app. Preserve GPL-3.0-only licensing, the v1 file format, recovery compatibility, launcher separation and the live glass interface. Use synthetic data and disposable guests. Do not apply OS policies on the host.
 
+## Local Linux preview · kiss 0.3 · 31 December 2026
+
+- [x] Distinguish PIN shortcuts from a kernel-level check for the installed Brave Stable binary. Show detected status and require explicit system administrator approval for activation and removal.
+- [x] Package the optional service and Polkit action in the DEB only. Preserve launcher settings and vaults on removal. Never make test changes to the host security policy.
+- [x] Test the packaged service under a disposable Linux kernel, including denial, approval, cancellation, file replacement, other users, missing authorization program, rollback and the real Snap browser ELF with `--version`. The minimal VM uses simulated authorization responses.
+- [x] Verify 24 Rust tests, package manifests, isolated dpkg install/remove/reinstall, desktop regression tests, button cancellation and launcher reset. See [instructions](docs/BRAVE.md).
+- [x] Confirm Ubuntu 24.04.5 login-session Polkit approval, bad password denial, repeat shortcut challenge and rollback using a synthetic executable. The first process-only agent failed to cover child launches. The revised harness uses the session listener tested interactively.
+- [ ] Verify a full graphical Snap launch and agent dialog on a disposable Ubuntu desktop. Cover reboot, Snap updates and existing-window behavior. Keep the alpha release and external publishing on hold.
+
 ## Local Linux preview · kiss 0.2
 
 - [x] Search installed desktop apps, offer one-click selection and preserve a file picker for standalone executables. Suggest a fresh vault location.

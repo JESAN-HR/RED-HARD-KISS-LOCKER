@@ -1,6 +1,12 @@
 # Linux desktop gallery
 
-### Linux preview · kiss 0.2
+### Linux preview · kiss 0.3
+
+The new DEB interface in an isolated display before enrollment. The system control is separate from PIN shortcuts.
+
+![Brave system lock control before administrator approval](evidence/brave-system-lock.png)
+
+### Earlier Linux preview · kiss 0.2
 
 These captures show the running Linux executable on an isolated X11 display with sample app entries. The second capture shows a new process before any credential was entered.
 

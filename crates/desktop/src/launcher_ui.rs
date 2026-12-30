@@ -20,10 +20,18 @@ impl Desktop {
 
     pub(super) fn applications(&mut self, ui: &mut Ui) {
         let loading = self.catalog.loading();
+        #[cfg(target_os = "linux")]
+        let system_brave = self.brave.show(
+            ui,
+            self.catalog
+                .entries
+                .iter()
+                .any(|entry| brave::browser(&entry.path)),
+        );
         intro(
             ui,
-            "Launcher lock",
-            "Choose an app below. Your PIN is required each time you open it here. Opening it directly from your desktop still works without this check.",
+            "PIN shortcuts",
+            "These shortcuts ask for a PIN only inside KISS. Opening an app outside KISS bypasses its shortcut PIN.",
         );
         let paths = self
             .apps
@@ -53,7 +61,7 @@ impl Desktop {
         } else {
             ui.horizontal_wrapped(|ui| {
                 ui.label(heading("My apps", 19.));
-                ui.label(format!("{} protected here", paths.len()));
+                ui.label(format!("{} saved here", paths.len()));
             });
             for (i, path) in paths.iter().enumerate() {
                 ui.push_id(("saved", i), |ui| {
@@ -61,7 +69,7 @@ impl Desktop {
                         ui.strong(self.catalog.name(path))
                             .on_hover_text(path.display().to_string());
                         ui.horizontal_wrapped(|ui| {
-                            ui.label("Launcher lock");
+                            ui.label("PIN shortcut");
                             if primary(ui, "Launch") {
                                 self.start(Launch(i))
                             }
@@ -99,6 +107,10 @@ impl Desktop {
         let mut picked = None;
         let mut count = 0;
         for app in self.catalog.entries.iter().filter(|entry| {
+            #[cfg(target_os = "linux")]
+            if system_brave && brave::browser(&entry.path) {
+                return false;
+            }
             !paths.contains(&entry.path) && entry.name.to_lowercase().contains(&query)
         }) {
             count += 1;
@@ -141,7 +153,7 @@ impl Desktop {
                                     },
                                 )
                                 .inner;
-                            let button = ui.button("Protect");
+                            let button = ui.button("Add");
                             if name.clicked() || button.clicked() {
                                 picked = Some(app.path.clone());
                             }
@@ -298,7 +310,7 @@ impl Desktop {
                 },
                 28.,
             ));
-            ui.label(if reset {"This removes your launcher PIN, protected app list, history and reset code. It leaves your vaults and operating system unchanged."} else {"Unlock this device’s launcher to continue."});
+            ui.label(if reset {"This removes your PIN, shortcuts, history and reset code. Vaults and any Linux system lock stay unchanged."} else {"Unlock this device’s launcher to continue."});
             let result = secret(
                 ui,
                 if reset {

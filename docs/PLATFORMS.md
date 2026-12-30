@@ -35,6 +35,17 @@ The source inventory is reviewed explicitly in `scripts/source-files.txt`. Add n
 
 ## Linux
 
+The kiss 0.3 DEB adds the opt-in [Brave system lock](BRAVE.md). From a prepared build host, run `scripts/linux-preview.sh` and then the following offline VM checks. These pass the exact service executable produced for the DEB. The optional real ELF test copies only browser program bytes and dependencies to a temporary initramfs. It runs `--version` with a test authorization responder. No profile or network is provided.
+
+```sh
+export RHK_GUARD="$PWD/.tools/brave-test/packages/linux/rhk-brave-guard"
+scripts/test-vm.sh brave
+RHK_TEST_BRAVE_ELF=1 scripts/test-vm.sh brave
+RHK_GUEST_GUARD="$RHK_GUARD" python3 -u scripts/test-ubuntu.py
+```
+
+The last command uses the signed cloud image described below. The guest has an installed Polkit service, a console authentication agent, a disposable login and a harmless browser fixture. The agent test is separate from a graphical Snap session.
+
 The native GUI uses [eframe 0.32.3](https://docs.rs/eframe/0.32.3/eframe/) and [rfd 0.15.4](https://docs.rs/rfd/0.15.4/rfd/). The launcher uses a separate passphrase and a canonical absolute path, with no configurable arguments. It neither modifies the login stack nor relies on PAM. An account password or PAM prompt cannot decrypt a vault. Focus loss, timeout and wall/monotonic clock comparisons are best effort. Desktop-specific screen-lock and suspend signals still need validation.
 
 The lab uses [Linux POSIX ACL selection](https://man7.org/linux/man-pages/man5/acl.5.html) and [setfacl](https://man7.org/linux/man-pages/man1/setfacl.1.html). Preview with `platform/linux/rhk-policy`. Run changes only inside the disposable VM harnesses. The harness prepares a minimal initramfs from Ubuntu BusyBox static, setpriv, getfacl, setfacl, true, libc and their loader, under a temporary directory. It mounts an empty tmpfs inside the guest and provides a guest-only account and fixture. No host disk or network is attached. Host prerequisites include qemu-system-x86, qemu-system-data, seabios, busybox-static, cpio, acl, util-linux, gzip and a readable disposable Ubuntu kernel. Override the local extracted package locations like this on an equipped host.

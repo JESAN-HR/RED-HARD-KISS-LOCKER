@@ -1,0 +1,33 @@
+[Unit]
+Description=KISS Brave launch authentication for user %i
+After=local-fs.target dbus.service
+Wants=dbus.service
+Before=display-manager.service
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/red-hard-kiss-locker/rhk-brave-guard %i
+RuntimeDirectory=rhk-brave-%i
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

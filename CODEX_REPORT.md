@@ -1,4 +1,27 @@
-# RED-HARD-KISS-LOCKER · kiss 0.2 Linux preview
+# RED-HARD-KISS-LOCKER · kiss 0.3 Linux DEB
+
+**31 December 2026 · Local unsigned test build.** [Test instructions](docs/BRAVE.md) · [Screenshot](docs/GALLERY.md) · [Uninstall](docs/UNINSTALL.md). Use the DEB in `dist/linux-test/kiss-0.3`, version `0.1.0~alpha3`. The previously staged alpha and kiss 0.2 downloads do not include this service.
+
+~~~text
+49417e23f1b8db9aba7d14fc9c5486bdbec2bdd2735ba4e475a7c72ac4a3c8e0  RED-HARD-KISS-LOCKER-kiss-0.3-implementation
+~~~
+
+### What the lock protects
+
+**Protect Brave** asks Ubuntu for administrator approval to run a dedicated systemd instance for the current user. It remains active when KISS closes. The service asks Polkit for fresh Linux account authentication when a watched native or Snap Brave Stable browser image starts. It uses a kernel permission request before execution. The service never sees a password and never launches a browser as root. It grants no authority over the shell, login stack or arbitrary programs selected through a user profile.
+
+The ordinary app list now says **PIN shortcuts**. These shortcuts check the KISS PIN only when used through KISS. Existing launcher shortcuts do not opt the user into a system service. The separate encrypted vault holds imported copies of files. Neither the service nor a PIN shortcut encrypts browser data or closes an existing session.
+
+### Tests and review
+
+- All 24 release tests, workspace Clippy with warnings denied, formatting, build and offline demo passed. Previous and current Linux packages opened each other's v1 vaults. JNI and recovery exports matched. No vault format change was made.
+- The packaged guard ran under an isolated Ubuntu Linux kernel. Cancellation blocked direct execution, PATH lookup, a wrapper and a simulated Snap path. The installed Snap's actual Brave executable was copied into the temporary guest. Its `--version` command was denied on cancellation and printed its version on approval. This test used a controlled authorization responder and did not run snapd or open a browser window. Other accounts, unrelated programs, replacement binaries, new revisions, repeated checks, missing authorization helper and service shutdown were exercised.
+- In a signed, network-isolated Ubuntu 24.04.5 VM the systemd instance watched a harmless browser fixture. The initial agent registered for the shell process alone, so execution was denied without a prompt. The VM was then tested interactively with Polkit's text listener registered for the login session. The terminal command prompted and succeeded with the correct synthetic login password. An incorrect password on the absolute path returned exit 126. A symlink prompted again and returned 0 after authentication. Disabling the service restored an unprompted exit 0 and reported inactive. The harness now uses that session listener. It was syntax-checked after integration. The successful session sequence was exercised interactively, with no claim of an uninterrupted automated run.
+- The DEB passed content, permission, dependency simulation, checksum and desktop entry checks. Offline systemd verification and enable/disable in a temporary root passed. Isolated dpkg install, removal and reinstall preserved a separate vault marker. A systemctl recorder confirmed the package requested no initial enrollment and requested stop and disable at removal. The AppImage and tarball retain launcher-only behavior.
+- The DEB GUI passed Xvfb launcher, wrong password, allowed launch, vault export and slow cancellation checks. The Brave control requested the current user's fixed service in an isolated mount namespace with a rejecting pkexec stand-in. The new reset text changed the button positions. The adjusted regression test passed wrong and correct reset, relaunch and PIN change. X11, KWin X11, Weston, KWin Wayland, opaque fallback, native X11 blur, warning and glass tests passed.
+- No external publication, system installation or live host policy change was made. The privileged service accepts a numeric account rather than executable paths and ignores user-controlled launcher data. The kernel watches are tied to file identity. The service refreshes them periodically. A stopped service or the interval before a new image is watched leaves a gap. Same-image browser subprocesses, already-running windows, other installations and administrators are outside the guarantee. A complete graphical Brave Snap session, reboot and update on a disposable desktop remain outstanding.
+
+## Historical kiss 0.2 Linux preview
 
 **30 December 2026 · Local test build on main.** Start with the [Linux test guide](docs/LINUX-TEST.md) and [live UI captures](docs/GALLERY.md). Use disposable data. The preview is independent of the previously staged first alpha. No remote publication, tag, credential enrollment or host security policy change was performed.
 

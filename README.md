@@ -2,7 +2,7 @@
 
 An offline, password-protected app launcher and encrypted file vault for Linux, Windows and Android. Rust powers the native desktop interface and the vault used by the Kotlin Android app.
 
-The launcher checks apps opened through it. Direct launches and removing the launcher bypass that check. The vault protects only imported copies.
+PIN shortcuts check apps opened through KISS. The local Linux DEB also offers an optional [Brave system lock](docs/BRAVE.md). The vault encrypts copies of files you import.
 
 > [!WARNING]
 > **Experimental alpha. Use disposable files.** If you lose both your vault password and recovery key, the maintainers cannot restore access. Reinstalling the app or operating system will not decrypt your files. Save the key separately and test an external encrypted backup before uninstalling or clearing storage.
@@ -13,9 +13,9 @@ The launcher checks apps opened through it. Direct launches and removing the lau
 
 [Downloads](#downloads) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Security](#security) · [Source builds](#source-builds)
 
-![Linux preview with installed app search and Protect buttons for sample applications](docs/evidence/installed-apps.png)
+![Linux test build with the optional Brave system lock turned off and PIN shortcuts below](docs/evidence/brave-system-lock.png)
 
-**Local Linux preview · kiss 0.2** — Search **Installed apps**, choose **Protect**, then set a launcher PIN or password. Four digits work. A longer password is safer. Reopening the locker requires that credential. [Try the preview and test reset](docs/LINUX-TEST.md). The alpha download links below refer to the earlier release candidate.
+**Local Linux preview · kiss 0.3** — Install the new DEB, quit Brave and choose **Applications → Protect Brave**. Approve the system request and wait for **Watching Brave**. The Linux password prompt applies to new browser executions for your account. Existing windows and browser data are outside its scope. [Test and remove the lock](docs/BRAVE.md). The alpha download links below refer to the earlier release candidate.
 
 Choose the half-shaded circle beside **Lock now** to adjust Glass Mode from 20% to 100%. Reset restores 85%. Preferences stay on the device. Compatible desktops can blur the background. Password and key screens become opaque. Android blends colors inside the app without an overlay.
 

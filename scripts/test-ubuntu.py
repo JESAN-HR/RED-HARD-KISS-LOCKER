@@ -126,6 +126,27 @@ echo RHK_READY
             (work/exe).write_bytes((package/exe).read_bytes())
             fs(f"write {exe} /opt/{exe}")
             fs(f"set_inode_field /opt/{exe} mode 0100755")
+    if os.environ.get("RHK_GUEST_GUARD"):
+        for source, dest in [
+            (Path(os.environ["RHK_GUEST_GUARD"]), "/rhk-guard"),
+            (root/"scripts/brave-guest-agent.py", "/rhk-session-agent.py"),
+            (root/"scripts/release/rhk-brave@.service", "/etc/systemd/system/rhk-brave@.service"),
+            (root/"scripts/release/org.rhk.locker.policy", "/usr/share/polkit-1/actions/org.rhk.locker.policy")
+        ]:
+            local=work/Path(dest).name
+            local.write_bytes(source.read_bytes())
+            fs(f"write {local.name} {dest}")
+        (work/"login").write_text((work/"login").read_text().replace("After=rhk-fixture.service",
+            "Wants=dbus.service systemd-logind.service polkit.service systemd-user-sessions.service\n"
+            "After=rhk-fixture.service dbus.service systemd-logind.service polkit.service systemd-user-sessions.service"))
+        (work/"prepare").write_text((work/"prepare").read_text().replace("echo RHK_READY","""mkdir -p /usr/lib/red-hard-kiss-locker /opt/brave.com/brave
+install -m755 /rhk-guard /usr/lib/red-hard-kiss-locker/rhk-brave-guard
+install -m755 /usr/bin/true /opt/brave.com/brave/brave
+ln -s /opt/brave.com/brave/brave /usr/bin/brave
+echo RHK_READY"""))
+        for local,dest in [("prepare","/rhk-prepare"),("login","/etc/systemd/system/rhk-login.service")]:
+            fs(f"rm {dest}")
+            fs(f"write {local} {dest}")
     return password
 
 
@@ -145,7 +166,15 @@ def trial(vm, password):
 
     def login(user):
         print("Console login", user)
-        vm.expect_exact("login: ", timeout=180)
+        if os.environ.get("RHK_GUEST_GUARD"):
+            cut=time.monotonic()+540
+            while True:
+                notice=vm.expect_exact(["login: ", "Failed to start", "Reached target", "Starting ", "Dependency failed", "Timed out"],timeout=max(1,cut-time.monotonic()))
+                if not notice:
+                    break
+                print("Guest startup", notice, re.sub(r"\x1b\[[0-9;]*m","",vm.readline().strip())[:110])
+        else:
+            vm.expect_exact("login: ", timeout=180)
         print("Serial login prompt received")
         vm.sendline(user)
         vm.expect_exact("Password:", timeout=120)
@@ -183,6 +212,41 @@ def trial(vm, password):
         check("not found" not in dependencies and "undefined symbol" not in dependencies, "GUI dependencies")
         check("Export matches byte for byte" in run("/opt/rhk demo", timeout=650), "CLI demo failed")
         print("PASS signed guest CLI demo and GUI loader check")
+    if os.environ.get("RHK_GUEST_GUARD"):
+        run("systemctl is-active dbus polkit systemd-logind")
+        run("pkaction --action-id org.rhk.locker.open-brave --verbose")
+        run("brave")
+        run("sudo systemctl enable --now rhk-brave@20000.service", timeout=240)
+        run("sleep 3; systemctl is-active rhk-brave@20000.service; cat /run/rhk-brave-20000/marked")
+        run("loginctl list-sessions --no-legend --no-pager; id; cat /proc/$$/sessionid")
+        # A pkttyagent registered only for the shell does not cover a child exec.
+        # Register Polkit's stock text listener for the session, like a desktop agent.
+        run("ln -s /usr/bin/brave /tmp/browser-shortcut")
+        vm.sendline("set +m; python3 /rhk-session-agent.py </dev/tty >/dev/tty 2>&1 & agent=$!")
+        vm.expect_exact("SESSION_AGENT_READY", timeout=90)
+        run("kill -0 $agent")
+        for command, accept in (("brave", True), ("/opt/brave.com/brave/brave", False),
+                                ("/tmp/browser-shortcut", True)):
+            vm.sendline(command+"; echo __STATUS__$?")
+            outcome=vm.expect([r"Password:", r"__STATUS__(\d+)"], timeout=100)
+            if outcome:
+                print(vm.before[-600:])
+                run("sudo journalctl --no-pager -n 25 -u rhk-brave@20000.service -u polkit.service")
+                raise RuntimeError("No system password challenge")
+            vm.sendline(password if accept else secrets.token_hex(14))
+            index=vm.expect([r"__STATUS__(\d+)", r"Password:"],timeout=90)
+            while index:
+                check(not accept, "Valid password rejected")
+                vm.sendline(secrets.token_hex(14))
+                index=vm.expect([r"__STATUS__(\d+)", r"Password:"],timeout=90)
+            status=int(vm.match.group(1))
+            vm.expect_exact("LAB> ",timeout=90)
+            check(status==(0 if accept else 126),f"unexpected browser exit {status}")
+            print("PASS real Polkit password", "accepted" if accept else "rejected")
+        run("kill $agent; sudo systemctl disable --now rhk-brave@20000.service", timeout=240)
+        run("brave")
+        print("PASS native Ubuntu guard and rollback with disposable executable")
+        return
     run("sudo /opt/lab/policy preview")
     baseline = run("getfacl -cn "+target)
     run("sudo /opt/lab/policy apply --owner-approved")
@@ -233,6 +297,9 @@ with tempfile.TemporaryDirectory(dir=root / ".tools") as tmp:
             "-drive", "file=root,format=raw,if=virtio", "-kernel", "kernel", "-initrd", "initrd",
             "-append", "root=/dev/vda rw console=ttyS0 fstab=no cloud-init=disabled systemd.unit=rhk.target "
                        "systemd.show_status=yes systemd.mask=systemd-networkd-wait-online.service"]
+    if os.environ.get("RHK_GUEST_GUARD"):
+        # No hotplug or network devices are required for the serial-only trial.
+        args[-1]+=" systemd.mask=systemd-udev-trigger.service systemd.mask=systemd-networkd.service"
     vm = pexpect.spawn(str(base/"bin/qemu-system-x86_64"), args, cwd=tmp, env=env,
                        timeout=120, encoding="utf8", codec_errors="ignore")
     try:

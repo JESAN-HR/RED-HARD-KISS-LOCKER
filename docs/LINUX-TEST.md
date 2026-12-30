@@ -1,4 +1,6 @@
-# Try the Linux preview · kiss 0.2
+# Earlier Linux preview · kiss 0.2
+
+For the current DEB and Brave lock, use [kiss 0.3 instructions](BRAVE.md). The older Protect button described here applied only to PIN shortcuts. The preview build script now writes to the new version's folder.
 
 Use a disposable Linux account and sample files. This is a local, unsigned x86-64 test build. It shares launcher settings with earlier desktop builds in the same account. Close other copies first. Avoid alternating versions on a real profile because older programs can drop the new reset field when saving.
 

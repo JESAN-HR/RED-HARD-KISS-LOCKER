@@ -1,5 +1,11 @@
 # Changelog
 
+## kiss 0.3 — Local Linux DEB
+
+- Added an opt-in [Brave execution check](docs/BRAVE.md) per Linux user with a system password prompt, status and administrator rollback.
+- Renamed ordinary app rules to PIN shortcuts. Explained which files a vault protects.
+- Added kernel, Polkit, packaging and UI checks using disposable accounts.
+
 ## kiss 0.2 — Local Linux preview
 
 - Find an installed app by name and select **Protect**. The desktop also suggests a vault filename and keeps a file picker for other locations.
