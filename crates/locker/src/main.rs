@@ -8,7 +8,10 @@ fn secret(label: &str) -> Result<Zeroizing<String>> {
     Ok(Zeroizing::new(rpassword::prompt_password(label)?))
 }
 fn password() -> Result<Zeroizing<String>> {
-    let a = secret("New passphrase (12+ bytes): ")?;
+    confirmed("New passphrase (12+ bytes): ")
+}
+fn confirmed(prompt: &str) -> Result<Zeroizing<String>> {
+    let a = secret(prompt)?;
     if a != secret("Repeat passphrase: ")? {
         return Err(Error::Denied);
     }
@@ -93,7 +96,10 @@ fn run() -> Result<()> {
             let pass = password()?;
             Vault::create(path, &pass, &issue(false)?)
         }
-        "launcher-create" => Launcher::new(&password()?)?.save(path, false),
+        "launcher-create" => {
+            Launcher::new(&confirmed("Launcher PIN or password (4+ characters): ")?)?
+                .save(path, false)
+        }
         "add" | "launch" => {
             let mut profile = Launcher::load(path)?;
             let pass = secret("Launcher passphrase (empty cancels): ")?;

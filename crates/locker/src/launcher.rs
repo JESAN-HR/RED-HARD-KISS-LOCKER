@@ -1,6 +1,6 @@
 //! Per-launch authorization only. Files in the user's profile are not an OS policy.
 use crate::{
-    Error, Result, Retry, derive, random,
+    Error, Result, Retry, argon_key, random,
     storage::{source, stage},
 };
 use serde::{Deserialize, Serialize};
@@ -12,10 +12,31 @@ use std::{
 };
 use subtle::ConstantTimeEq;
 
+#[derive(Serialize, Deserialize, PartialEq)]
+struct ResetVerifier {
+    salt: [u8; 16],
+    verifier: [u8; 32],
+}
+
+impl ResetVerifier {
+    fn new(code: &str, pass: &str) -> Result<Self> {
+        if code.trim().chars().count() < 8 || code.len() > 1024 || pass == code {
+            return Err(Error::ResetCode);
+        }
+        let salt = random()?;
+        Ok(Self {
+            salt,
+            verifier: *argon_key(code.as_bytes(), &salt, 3)?,
+        })
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Launcher {
     salt: [u8; 16],
     verifier: [u8; 32],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reset: Option<ResetVerifier>,
     targets: Vec<PathBuf>,
     history: Option<Vec<(u64, bool)>>,
     #[serde(skip)]
@@ -23,10 +44,19 @@ pub struct Launcher {
 }
 impl Launcher {
     pub fn new(pass: &str) -> Result<Self> {
+        Self::with_reset(pass, None)
+    }
+    pub fn with_reset(pass: &str, reset: Option<&str>) -> Result<Self> {
+        if pass.trim().chars().count() < 4 || pass.len() > 1024 {
+            return Err(Error::Pin);
+        }
         let salt = random()?;
         Ok(Self {
+            reset: reset
+                .map(|code| ResetVerifier::new(code, pass))
+                .transpose()?,
             salt,
-            verifier: *derive(pass.as_bytes(), &salt, 3)?,
+            verifier: *argon_key(pass.as_bytes(), &salt, 3)?,
             targets: vec![],
             history: None,
             retry: Retry::default(),
@@ -46,6 +76,72 @@ impl Launcher {
         }
         stage(path, replace, |f| Ok(f.write_all(&data)?))
     }
+    pub fn has_reset(&self) -> bool {
+        self.reset.is_some()
+    }
+
+    // A stale open window must not replace a different or reset launcher.
+    pub fn check_current(&self, path: &Path) -> Result<()> {
+        let current = Self::load(path)?;
+        if current.salt != self.salt
+            || current.verifier != self.verifier
+            || current.reset != self.reset
+            || current.targets != self.targets
+        {
+            return Err(Error::Locked);
+        }
+        Ok(())
+    }
+
+    pub fn change_pin(&mut self, path: &Path, current: &str, next: &str) -> Result<()> {
+        self.verify(current)?;
+        self.check_current(path)?;
+        let fresh = Self::new(next)?;
+        if let Some(reset) = &self.reset {
+            let check = argon_key(next.as_bytes(), &reset.salt, 3)?;
+            if bool::from(reset.verifier.ct_eq(check.as_ref())) {
+                return Err(Error::ResetCode);
+            }
+        }
+        let old = (self.salt, self.verifier);
+        (self.salt, self.verifier) = (fresh.salt, fresh.verifier);
+        if let Err(e) = self.save(path, true) {
+            (self.salt, self.verifier) = old;
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    pub fn change_reset(&mut self, path: &Path, pass: &str, code: &str) -> Result<()> {
+        self.verify(pass)?;
+        self.check_current(path)?;
+        let next = ResetVerifier::new(code, pass)?;
+        let old = self.reset.replace(next);
+        if let Err(err) = self.save(path, true) {
+            self.reset = old;
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// Remove this profile only. No vault credentials or OS permissions are involved.
+    pub fn reset_profile(&mut self, path: &Path, code: &str) -> Result<()> {
+        self.retry.attempt(|| {
+            let reset = self.reset.as_ref().ok_or(Error::Denied)?;
+            if code.is_empty() || code.len() > 1024 {
+                return Err(Error::Denied);
+            }
+            let actual = argon_key(code.as_bytes(), &reset.salt, 3)?;
+            if !bool::from(reset.verifier.ct_eq(actual.as_ref())) {
+                return Err(Error::Denied);
+            }
+            Ok(())
+        })?;
+        self.check_current(path)?;
+        std::fs::remove_file(path)?;
+        Ok(())
+    }
+
     pub fn targets(&self) -> &[PathBuf] {
         &self.targets
     }
@@ -72,7 +168,11 @@ impl Launcher {
     }
     pub fn verify(&mut self, pass: &str) -> Result<()> {
         let result = self.retry.attempt(|| {
-            let key = derive(pass.as_bytes(), &self.salt, 3)?;
+            // Older v1 profiles allowed any 12-byte input, including multibyte strings.
+            if pass.is_empty() || pass.len() > 1024 {
+                return Err(Error::Denied);
+            }
+            let key = argon_key(pass.as_bytes(), &self.salt, 3)?;
             if self.verifier.ct_eq(key.as_ref()).into() {
                 Ok(())
             } else {
@@ -106,7 +206,7 @@ impl Launcher {
             .spawn()?)
     }
 }
-fn target(p: &Path) -> Result<PathBuf> {
+pub fn target(p: &Path) -> Result<PathBuf> {
     if !p.is_absolute() {
         return Err(Error::Selection);
     }
@@ -130,6 +230,12 @@ fn target(p: &Path) -> Result<PathBuf> {
         .is_some_and(|x| x.eq_ignore_ascii_case("exe"))
     {
         return Err(Error::Selection);
+    }
+    // Snap selects the installed application using argv[0]. Preserve only that
+    // alias, pinned to the system dispatcher, and recheck at every launch.
+    #[cfg(target_os = "linux")]
+    if p.parent() == Some(Path::new("/snap/bin")) && exe == Path::new("/usr/bin/snap") {
+        return Ok(p.to_owned());
     }
     Ok(exe)
 }

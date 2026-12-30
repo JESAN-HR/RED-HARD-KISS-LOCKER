@@ -1,9 +1,9 @@
 #!/bin/bash
 set -euo pipefail
-a=$PWD/.tools/public-alpha
+a="${RHK_RELEASE_WORK:-$PWD/.tools/public-alpha}"
 n=RED-HARD-KISS-LOCKER
 id=red-hard-kiss-locker
-out=$PWD/dist/github-alpha/private/LINUX
+out="${RHK_LINUX_OUT:-$PWD/dist/github-alpha/private/LINUX}"
 d="$out/$n-amd64.deb"
 img="$out/$n-x86_64.AppImage"
 t="$out/$n-linux-x86_64.tar.gz"

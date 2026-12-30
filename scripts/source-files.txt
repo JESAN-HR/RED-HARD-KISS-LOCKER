@@ -43,8 +43,10 @@ crates/desktop/Cargo.toml
 crates/desktop/assets/LATO-LICENSE.txt
 crates/desktop/assets/Lato-Bold.ttf
 crates/desktop/assets/Lato-Regular.ttf
+crates/desktop/src/catalog.rs
 crates/desktop/src/glass.rs
 crates/desktop/src/hello.rs
+crates/desktop/src/launcher_ui.rs
 crates/desktop/src/main.rs
 crates/desktop/src/native.rs
 crates/desktop/src/theme.rs
@@ -64,6 +66,7 @@ docs/APPIMAGE-NOTICES.txt
 docs/ARCHITECTURE.md
 docs/DEPENDENCIES.md
 docs/GALLERY.md
+docs/LINUX-TEST.md
 docs/PLATFORMS.md
 docs/RECOVERY.md
 docs/RELEASE.md
@@ -106,6 +109,8 @@ docs/evidence/glass/x11-70.png
 docs/evidence/glass/x11-85.png
 docs/evidence/glass/x11-idle.png
 docs/evidence/install.txt
+docs/evidence/installed-apps.png
+docs/evidence/launcher-locked.png
 docs/evidence/linux-vm.txt
 docs/evidence/offline.txt
 docs/evidence/rust.txt
@@ -127,6 +132,7 @@ scripts/env.sh
 scripts/glass-terminal.py
 scripts/glass-test.py
 scripts/jni/Native.java
+scripts/linux-preview.sh
 scripts/package.py
 scripts/release/audit.py
 scripts/release/bundletool.sh
@@ -154,6 +160,7 @@ scripts/source-files.txt
 scripts/source.py
 scripts/test-glass.sh
 scripts/test-install.py
+scripts/test-launcher.py
 scripts/test-ubuntu.py
 scripts/test-ui.sh
 scripts/test-vm.sh

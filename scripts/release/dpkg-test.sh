@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
-a=$PWD/.tools/public-alpha
+a="${RHK_RELEASE_WORK:-$PWD/.tools/public-alpha}"
 n=RED-HARD-KISS-LOCKER
-deb="$PWD/dist/github-alpha/private/LINUX/$n-amd64.deb"
+deb="${RHK_LINUX_OUT:-$PWD/dist/github-alpha/private/LINUX}/$n-amd64.deb"
 mkdir -p "$a/verify"
 lab=$(mktemp -d "$a/verify/pkg.XXXXXX")
 echo "$lab" > "$a/last-pkg"

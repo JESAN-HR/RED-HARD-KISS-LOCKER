@@ -21,6 +21,12 @@ pub enum Error {
     Format,
     #[error("Use a passphrase of 12 to 1024 bytes")]
     Password,
+    #[error("Choose a launcher PIN or password with at least 4 characters")]
+    Pin,
+    #[error("The two entries do not match. Please try again.")]
+    Mismatch,
+    #[error("Choose a different reset code with at least 8 characters")]
+    ResetCode,
     #[error("Unsafe path, duplicate name or invalid selection")]
     Selection,
     #[error("Locked or changed on disk. Reopen to continue")]
@@ -44,6 +50,11 @@ pub(crate) fn derive(pass: &[u8], salt: &[u8], rounds: u32) -> Result<Key> {
     if !(12..=1024).contains(&pass.len()) {
         return Err(Error::Password);
     }
+    argon_key(pass, salt, rounds)
+}
+
+// The launcher has its own input policy. Vault derivation keeps its original floor.
+fn argon_key(pass: &[u8], salt: &[u8], rounds: u32) -> Result<Key> {
     if !(3..=6).contains(&rounds) {
         return Err(Error::Format);
     }

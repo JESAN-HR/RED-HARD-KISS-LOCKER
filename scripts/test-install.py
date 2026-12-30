@@ -37,8 +37,9 @@ with TemporaryDirectory() as tmp:
     passphrase=secrets.token_hex(16)
     unrelated=secrets.token_hex(16)
     def setup(p):return [('12+ bytes):',p),('Repeat passphrase:',p)]
+    def launcher_setup(p):return [('4+ characters):',p),('Repeat passphrase:',p)]
     key=interact(['create',private],setup(passphrase)+[('issue',None)])
-    interact(['launcher-create',profile],setup(passphrase))
+    interact(['launcher-create',profile],launcher_setup(passphrase))
     original=root/'sample'
     original.write_bytes(secrets.token_bytes(250000))
     interact(['import',private,original],[('Vault passphrase:',passphrase)])
@@ -49,7 +50,7 @@ with TemporaryDirectory() as tmp:
     subprocess.run(['/usr/bin/true'],check=True)
     print('PASS removed both portable binaries and settings, retained ciphertext unchanged, direct launch still works')
     unpack()
-    interact(['launcher-create',profile],setup(unrelated))
+    interact(['launcher-create',profile],launcher_setup(unrelated))
     interact(['verify',private],[('Vault passphrase:',unrelated)],1)
     interact(['--recovery','export',private,0,root/'exported'],[('Recovery key:',key)])
     assert (root/'exported').read_bytes()==original.read_bytes()

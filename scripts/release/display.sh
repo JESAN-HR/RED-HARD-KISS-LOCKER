@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercise the packaged bytes in the existing test harness without replacing developer binaries.
 set -euo pipefail
-a="$PWD/.tools/public-alpha"
+a="${RHK_RELEASE_WORK:-$PWD/.tools/public-alpha}"
 trial=$(mktemp -d "$a/verify/display.XXXXXX")
 mkdir -p "$trial"/{.tools,target,scripts}
 cp Cargo.toml "$trial/"

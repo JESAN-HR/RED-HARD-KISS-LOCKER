@@ -1,4 +1,35 @@
-# RED-HARD-KISS-LOCKER v0.1.0-alpha release review
+# RED-HARD-KISS-LOCKER · kiss 0.2 Linux preview
+
+**30 December 2026 · Local test build on main.** Start with the [Linux test guide](docs/LINUX-TEST.md) and [live UI captures](docs/GALLERY.md). Use disposable data. The preview is independent of the previously staged first alpha. No remote publication, tag, credential enrollment or host security policy change was performed.
+
+~~~text
+f01807c36a26462bc88475aaff87426c72e183962df9442df7f1fcc0d669d281  RED-HARD-KISS-LOCKER-kiss-0.2-implementation
+~~~
+
+### Changes and security review
+
+The desktop lists installed apps by name, filters them as you type and offers **Protect** beside each result. The first selection can create the launcher profile and save the rule together. Direct executables can still be picked with Browse. Vault creation and migration suggest a free filename in Documents or the home folder. Open and recovery suggest the default vault if present.
+
+Configured profiles start on an opaque locked screen with no navigation. Reopening, manual lock, inactivity and focus loss require the launcher PIN. Launch and rule changes still require their own authentication. Existing launcher passwords continue to work. Changing to a four-character PIN preserves selected apps. A short PIN is easy to guess, especially against a copied profile. The encrypted vault retains its original password bounds, key slots and offline recovery.
+
+The optional admin reset code is chosen by the profile owner. Only a separately salted Argon2id verifier is saved. Code verification and consent are required to clear the profile and return to setup. This action cannot reset OS credentials or open vaults. There is no universal master code. An unreadable profile blocks the normal interface. Checks reject stale saved rules and verifier changes, but the profile remains under the local account's control. Direct launches bypass the launcher and already-running apps remain open.
+
+### Verification for this preview
+
+| Area | Observed result |
+| --- | --- |
+| Rust | Formatting, strict workspace Clippy, all 21 release tests, build and offline demo passed. Windows GNU desktop Clippy and the x86-64 GUI cross-build passed. Native Windows execution remains untested. |
+| Discovery and upgrade | A second disposable profile displayed multiple system menu entries without launching them or retaining a screenshot. A launcher profile created by the previous alpha CLI started locked in the new GUI. Its original password worked and the profile bytes were unchanged. |
+| Linux GUI | A disposable Xvfb profile found a synthetic app, enrolled a four-digit PIN and separate code, rejected a wrong PIN on restart and blocked navigation. Settings changed the PIN. A new process rejected the previous PIN, accepted the new one and retained the rule and reset verifier. Wrong or unconfirmed reset attempts left the profile intact. Confirmed reset restored first-run behavior and preserved a separate file marker. |
+| Linux packages | The standalone GUI, Debian package `0.1.0~alpha2`, portable tarball and AppImage are in `dist/linux-test/kiss-0.2`. Archive extraction, executable comparisons, dynamic imports, desktop entries, notices and SHA-256 checks passed. The highest imported glibc versions are 2.35 for the GUI and 2.34 for the CLI. Debian installation, removal and reinstall passed in an isolated package root. All three packaged GUIs passed launch, export, slow cancellation and theme tests. AppImage used extraction mode. |
+| Glass | X11, KWin X11, nested Weston and KWin Wayland passed live opacity, controls, preference restoration, sensitive views and input checks. Uncomposited fallback and X11 compositor loss passed. KWin X11 native blur was verified with a live terminal. The blur sample was moved below the new search caption to measure background text only. |
+| Compatibility | Previous and current portable CLIs opened each other's v1 vaults. Recovery returned the original 250,000 bytes. The Linux JVM JNI check passed. The previous staged alpha checksums were rechecked. |
+| Warning and packaging | Blank, incomplete and complete recovery confirmations, Escape, scrolling and preference restoration passed. Both release gate tests and the offline repository audit passed. The source and review exports contain 170 and 72 files respectively, with CRC, inventory, byte comparisons and local links checked. |
+| Offline source build | A temporary extraction of this implementation passed the missing and substituted wrapper checks, Rust library tests, both JNI builds, Gradle debug unit tests, lint and debug assembly with network isolation. The debug signature, permission checks, 16 KiB ZIP and native alignment, exported JNI symbol and byte comparisons passed for ARM64 and x86-64. Gradle warned about unavailable metrics and retained the original JNI bytes. No device test was performed. |
+
+The Linux scan is limited to supported desktop entries. The Windows path reads registered App Paths and has no native execution result. Applications requiring custom arguments, shell wrappers or container commands may be absent. No new Windows or Android distribution is included in this preview. The earlier Windows installer inspection and device-test holds still apply. Review and stage new assets separately before considering publication.
+
+## Historical v0.1.0-alpha release review
 
 **Local candidate · 30 December 2026 · Use disposable files.** [Read the warning](DISCLAIMER.md) and [test recovery](docs/RECOVERY.md) before importing anything. Only the owner can authorize external publication. No production signing, remote tag, upload, visibility change or host policy operation was performed.
 

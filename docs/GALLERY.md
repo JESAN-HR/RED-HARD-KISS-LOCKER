@@ -1,5 +1,15 @@
 # Linux desktop gallery
 
+### Linux preview · kiss 0.2
+
+These captures show the running Linux executable on an isolated X11 display with sample app entries. The second capture shows a new process before any credential was entered.
+
+![Choose a sample app to protect without typing a path](evidence/installed-apps.png)
+
+![Restarted launcher with an empty PIN field and optional reset](evidence/launcher-locked.png)
+
+### First alpha glass and vault captures
+
 Real virtual-display captures using the project manifest, CLI help and disposable files. The background is a live terminal. Click an image to inspect its original resolution.
 
 ![Default 85 percent opacity over a live terminal](evidence/glass/x11-idle.png)

@@ -2,8 +2,8 @@
 set -eu
 . scripts/release/paths.sh
 export CARGO_TARGET_DIR="$CARGO_TARGET_DIR-linux"
-mkdir -p .tools/public-alpha/linux dist/github-alpha/private/LINUX
-a="$PWD/.tools/public-alpha"
+mkdir -p "${RHK_RELEASE_WORK:-$PWD/.tools/public-alpha}/linux" "${RHK_LINUX_OUT:-$PWD/dist/github-alpha/private/LINUX}"
+a="${RHK_RELEASE_WORK:-$PWD/.tools/public-alpha}"
 for p in red-hard-kiss-locker locker; do
  x=$p; if [ "$p" = locker ]; then x=rhk; fi
  cargo rustc --offline --locked --release -p "$p" --bin "$x" -- -C linker="$PWD/scripts/release/linker.sh" -C linker-flavor=gcc
@@ -13,8 +13,8 @@ done
 umask 022
 n=RED-HARD-KISS-LOCKER
 id=red-hard-kiss-locker
-a=$PWD/.tools/public-alpha
-out="$PWD/dist/github-alpha/private/LINUX"
+a="${RHK_RELEASE_WORK:-$PWD/.tools/public-alpha}"
+out="${RHK_LINUX_OUT:-$PWD/dist/github-alpha/private/LINUX}"
 d="$a/deb"
 app="$a/AppDir"
 tarbase="$a/portable/$n"
@@ -40,7 +40,7 @@ DESK
 desktop-file-validate "$d/usr/share/applications/$id.desktop"
 cat >"$d/DEBIAN/control" <<END
 Package: $id
-Version: 0.1.0~alpha1
+Version: ${RHK_DEB_VERSION:-0.1.0~alpha1}
 Section: utils
 Priority: optional
 Architecture: amd64

@@ -13,7 +13,9 @@ The launcher checks apps opened through it. Direct launches and removing the lau
 
 [Downloads](#downloads) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Security](#security) · [Source builds](#source-builds)
 
-![Linux Applications screen at the default 85% opacity over a live terminal, with the launcher setup button, navigation and Lock now visible](docs/evidence/glass/x11-idle.png)
+![Linux preview with installed app search and Protect buttons for sample applications](docs/evidence/installed-apps.png)
+
+**Local Linux preview · kiss 0.2** — Search **Installed apps**, choose **Protect**, then set a launcher PIN or password. Four digits work. A longer password is safer. Reopening the locker requires that credential. [Try the preview and test reset](docs/LINUX-TEST.md). The alpha download links below refer to the earlier release candidate.
 
 Choose the half-shaded circle beside **Lock now** to adjust Glass Mode from 20% to 100%. Reset restores 85%. Preferences stay on the device. Compatible desktops can blur the background. Password and key screens become opaque. Android blends colors inside the app without an overlay.
 
@@ -53,9 +55,9 @@ Choose a build from [v0.1.0-alpha](https://github.com/JESAN-HR/RED-HARD-KISS-LOC
 
 To try the interface, save a few words in `sample.txt` inside a disposable folder.
 
-1. Choose **Vault → Create vault**. Enter a new path and confirm a test password. Save the new recovery key separately. Review the warning and check each statement only if it is true.
+1. Choose **Vault → Create vault**. Use the suggested location in the preview or choose a new file with **Browse**. Confirm a separate, strong vault password. Save the new recovery key separately. Review the warning and check each statement only if it is true.
 2. Choose **I understand — Create vault**. Unlock the new vault and import `sample.txt`. Keep the original.
-3. Select **Lock now**. Use **Recovery → Use recovery key** to reopen the same vault. Export the sample as `restored.txt`.
+3. Select **Lock now**. Unlock the launcher if prompted. Use **Recovery → Use recovery key** to reopen the same vault. Export the sample as `restored.txt`.
 4. Compare the two files with `cmp sample.txt restored.txt` on Linux or `Get-FileHash sample.txt,restored.txt` in PowerShell. They should match. Originals and exports remain readable.
 5. Save and verify an [external encrypted backup](docs/RECOVERY.md) before removing a copy.
 

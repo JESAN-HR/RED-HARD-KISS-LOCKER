@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
-a=$PWD/.tools/public-alpha
+a="${RHK_RELEASE_WORK:-$PWD/.tools/public-alpha}"
 n=RED-HARD-KISS-LOCKER
-img=$PWD/dist/github-alpha/private/LINUX/$n-x86_64.AppImage
+img="${RHK_LINUX_OUT:-$PWD/dist/github-alpha/private/LINUX}/$n-x86_64.AppImage"
 pkg=$(cat "$a/last-pkg")
 lab=$(cat "$a/last-lab")
 for type in "$@";do

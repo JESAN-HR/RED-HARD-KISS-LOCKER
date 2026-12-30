@@ -2,6 +2,15 @@
 
 **30 December 2026 · Offline alpha.** Continue from the existing Rust workspace and Kotlin app. Preserve GPL-3.0-only licensing, the v1 file format, recovery compatibility, launcher separation and the live glass interface. Use synthetic data and disposable guests. Do not apply OS policies on the host.
 
+## Local Linux preview · kiss 0.2
+
+- [x] Search installed desktop apps, offer one-click selection and preserve a file picker for standalone executables. Suggest a fresh vault location.
+- [x] Require the launcher credential on reopen, manual lock, focus loss and inactivity. Accept four-character launcher PINs. Keep vault password requirements and file compatibility intact.
+- [x] Let existing users change their launcher PIN without losing rules. Add an optional owner-enrolled reset code, explicit confirmation and a first-run reset that preserves vaults. Never ship a shared override.
+- [x] Deliver the Linux GUI, Debian installer, portable archive, AppImage and checksums under `dist/linux-test/kiss-0.2`. Build a separate Linux test set for each future round of desktop changes. Keep previous release files unchanged.
+- [x] Run 21 Rust tests, Windows cross-target Clippy, Linux profile and package tests, v1 interoperability and virtual display checks. See [test instructions](docs/LINUX-TEST.md), [captures](docs/GALLERY.md) and [results](CODEX_REPORT.md).
+- [ ] Collect Linux user feedback on app coverage and first-run setup. Verify the Windows catalog on a native test VM. Keep the installer hold and obtain owner approval before updating any public release.
+
 ## Baseline and glass work
 
 - [x] Implement the shared vault, launcher, offline recovery, backup, desktop UI, Android bridge, platform previews and portable packaging.

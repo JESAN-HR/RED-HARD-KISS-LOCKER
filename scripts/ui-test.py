@@ -24,6 +24,7 @@ with tempfile.TemporaryDirectory() as name:
     root=pathlib.Path(name)
     for k in ['HOME','XDG_CONFIG_HOME','XDG_RUNTIME_DIR']: os.environ[k]=name
     for k in ['DBUS_SESSION_BUS_ADDRESS','WAYLAND_DISPLAY','WAYLAND_SOCKET']:os.environ.pop(k,None)
+    os.environ['XDG_DATA_DIRS']=os.environ['XDG_DATA_HOME']=name
     profile=root / 'red-hard-kiss-locker/launcher.json'
     profile.parent.mkdir()
     marker=root/'launched'
@@ -38,7 +39,7 @@ with tempfile.TemporaryDirectory() as name:
             proc.sendline(secret)
         proc.expect(pexpect.EOF);proc.close()
         assert proc.exitstatus == 0
-    run(['launcher-create',str(profile)],['12+ bytes):','Repeat passphrase:'])
+    run(['launcher-create',str(profile)],['4+ characters):','Repeat passphrase:'])
     run(['add',str(profile),str(exe)],['empty cancels):'])
     vault=root/'private.rhk'
     proc=pexpect.spawn(str(cli),['create',str(vault)],encoding='utf-8',timeout=15)
@@ -61,22 +62,31 @@ with tempfile.TemporaryDirectory() as name:
         time.sleep(2)
         win=x('search','--name','^RED-HARD-KISS-LOCKER$').splitlines()[0].decode()
         x('windowfocus',win)
+        def unlock():
+            time.sleep(.45)
+            assert ImageGrab.grab().getpixel((800,610)) == (22,23,29)
+            click(370,283)
+            type_input(secret)
+            x("key","Return")
+            time.sleep(.95)
+            assert ImageGrab.grab().getpixel((32,183)) == (202,29,62)
+        unlock()
         capture('apps.png')
         if compositor:
             assert ImageGrab.grab().getpixel((800,610)) != (22,23,29)
             print("PASS glass active before launcher authentication")
-        click(410,345)
+        click(410,315)
         capture('auth.png')
         assert ImageGrab.grab().getpixel((800,610)) == (22,23,29)
         click(485,260)
         click(80,198)
         assert not marker.exists(), "cancel must not launch"
-        click(410,345)
+        click(410,315)
         click(340,213);type_input("deliberately wrong")
         click(330,260);time.sleep(.7)
         assert not marker.exists(), "wrong password must not launch"
         click(80,198)
-        click(410,345)
+        click(410,315)
         click(340,213);type_input(secret)
         click(330,260);time.sleep(.8)
         assert marker.read_text() == 'called\n'
@@ -84,7 +94,7 @@ with tempfile.TemporaryDirectory() as name:
         click(80,248)
         capture("vault.png")
         click(325,302)
-        click(324,185);type_input(str(vault))
+        click(324,185);x("key","ctrl+a");type_input(str(vault))
         click(320,260);type_input(secret)
         click(320,310);time.sleep(1)
         capture("unlocked.png")
@@ -137,6 +147,7 @@ with tempfile.TemporaryDirectory() as name:
             if sink:
                 sink.terminate();sink.wait()
                 x("windowfocus", win)
+        unlock()
         click(70,298)
         capture("recovery.png")
         click(70,350)

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import shutil
 import xml.etree.ElementTree as ET
@@ -5,7 +6,7 @@ import gi
 gi.require_version('GdkPixbuf','2.0')
 from gi.repository import GdkPixbuf
 from PIL import Image
-a=Path('.tools/public-alpha')
+a=Path(os.environ.get('RHK_RELEASE_WORK','.tools/public-alpha'))
 n='RED-HARD-KISS-LOCKER'
 name=n.lower()
 v=ET.parse('android/app/src/main/res/drawable/lock.xml').getroot()

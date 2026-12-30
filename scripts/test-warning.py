@@ -25,6 +25,7 @@ def click(px, py):
 
 def enter(px, py, value):
     click(px, py)
+    x("key","ctrl+a")
     subprocess.run(["xdotool", "type", "--delay", "12", "--file", "-"], input=value.encode(), check=True)
 
 

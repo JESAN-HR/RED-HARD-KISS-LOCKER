@@ -9,11 +9,19 @@
 2. Import a disposable sample. Lock and use **Recovery** or `rhk --recovery verify VAULT`. Export and compare the bytes. Keep the original until you have tested recovery and an independent backup.
 3. If the password is lost, unlock with the key and choose **Change password** or run `rhk --recovery password VAULT`. Verify the new password. Rotate the recovery key only after storing the replacement safely. The CLI command is `rhk rotate VAULT`.
 4. Use `rhk backup VAULT NEW_BACKUP` and `rhk restore BACKUP NEW_VAULT`. Both verify the copied ciphertext. Keep copies on separate media. Older copies retain older credentials. Rotation rewraps the same underlying data key. If compromise is suspected, use a fresh vault and migrate explicitly.
-5. A lost launcher password affects the launcher alone. Move its settings aside to create a fresh profile. If all vault credentials are lost, keep the old file and create a new one at a different path. No escrow, automatic wipe or override exists.
+5. A lost launcher password affects the launcher alone. See the desktop reset steps below. If all vault credentials are lost, keep the old file and create a new one at a different path. No vault override exists.
 
 On Android, use a local Storage Access Framework provider. Choose a destination, then reauthenticate after returning from the picker. The app verifies the bytes read back. A provider may leave an empty or incomplete document on cancellation or failure. Keep the previous copy. Use Recovery → Start fresh or restore → Select retained encrypted vault, then enter the password or recovery key. This creates a separate app-private working copy. Re-select a document after reinstall. Private vaults, rules and device-bound keys can disappear at uninstall. Unlocking the list with biometrics does not replace the password for export or recovery. Enrollment changes, key invalidation or missing hardware require the original credentials.
 
 Two-of-three recovery is deferred. No share format is accepted. A split recovery key was considered but a reviewed library and complete mixed-set rejection and pairwise interoperability tests were not validated.
+
+## Reset the desktop launcher
+
+In the kiss 0.2 preview, choose **Set a separate admin reset code** during setup or **Settings → Set admin reset code** after unlocking. Enter a unique code of at least eight characters and store it separately. Use **Settings → Change launcher PIN** when you know the current password and want to keep your apps.
+
+If you forget the PIN, choose **Forgot PIN? Use admin reset code** on the lock screen. Enter your code, confirm **Clear my launcher settings and start over**, then choose **Reset launcher**. This removes the launcher credential, reset verifier, app list and local history and returns appearance to defaults. The next setup needs a new code. Vault files, running programs and computer login settings are unaffected.
+
+There is no shared administrator password. If neither credential is available, close the app and keep a backup of your [launcher profile](ARCHITECTURE.md). As its owner you can move only `launcher.json` aside and start a fresh launcher. Preserve your vaults and their independent recovery material.
 
 ## If a credential or data key may have leaked
 

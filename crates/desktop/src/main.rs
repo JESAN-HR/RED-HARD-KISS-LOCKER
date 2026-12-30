@@ -1,5 +1,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod catalog;
 mod glass;
+mod launcher_ui;
+use launcher_ui::Gate;
 mod native;
 mod theme;
 mod worker;
@@ -51,6 +54,8 @@ fn main() -> eframe::Result {
 #[derive(PartialEq, Copy, Clone, Debug)]
 enum Action {
     Setup,
+    SetReset,
+    ChangePin,
     Add,
     Launch(usize),
     Remove(usize),
@@ -68,7 +73,9 @@ use Action::*;
 impl Action {
     fn title(self) -> &'static str {
         match self {
-            Setup => "Set launcher passphrase",
+            Setup => "Set launcher PIN",
+            SetReset => "Save admin reset code",
+            ChangePin => "Change launcher PIN",
             Add => "Add application",
             Launch(_) => "Authenticate & launch",
             Remove(_) => "Remove rule",
@@ -141,6 +148,13 @@ fn notice(ui: &mut Ui, reading: Reading) {
 struct Desktop {
     profile: PathBuf,
     apps: Option<Launcher>,
+    catalog: catalog::Catalog,
+    gate: Option<Gate>,
+    focus_pin: bool,
+    enable_reset: bool,
+    reset_confirmed: bool,
+    new_credential: String,
+    repeat_credential: String,
     vault: Option<Vault>,
     appearance: Appearance,
     saved_appearance: Appearance,
@@ -166,10 +180,26 @@ impl Desktop {
     fn new(profile: PathBuf, effects: Option<native::Effects>) -> Self {
         let appearance = Appearance::load(&profile.with_file_name("appearance.json"));
         let apps = Launcher::load(&profile).ok();
-        let damaged = profile.exists() && apps.is_none();
+        let gate = if apps.is_some() {
+            Some(Gate::Unlock)
+        } else if profile
+            .symlink_metadata()
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            None
+        } else {
+            Some(Gate::Damaged)
+        };
         Self {
             profile,
             apps,
+            catalog: catalog::Catalog::default(),
+            gate,
+            focus_pin: true,
+            reset_confirmed: false,
+            enable_reset: false,
+            new_credential: String::new(),
+            repeat_credential: String::new(),
             vault: None,
             appearance,
             saved_appearance: appearance,
@@ -185,12 +215,7 @@ impl Desktop {
             confirm: String::new(),
             issued: Issuance::default(),
             reading: None,
-            note: if damaged {
-                "Cannot read launcher settings. Move the damaged profile aside to start fresh."
-                    .into()
-            } else {
-                String::new()
-            },
+            note: String::new(),
             last: Instant::now(),
             wall: SystemTime::now(),
             #[cfg(windows)]
@@ -200,6 +225,10 @@ impl Desktop {
     fn clear(&mut self) {
         self.pass.zeroize();
         self.confirm.zeroize();
+        self.new_credential.zeroize();
+        self.repeat_credential.zeroize();
+        self.reset_confirmed = false;
+        self.enable_reset = false;
         self.issued = Issuance::default();
         self.path.zeroize();
         self.reading = None;
@@ -208,6 +237,12 @@ impl Desktop {
     fn lock(&mut self) {
         self.vault = None;
         self.clear();
+        self.catalog.search.zeroize();
+        if self.apps.is_some() {
+            self.gate = Some(Gate::Unlock);
+            self.focus_pin = true;
+            self.tab = 0;
+        }
         self.note = match self.job.as_mut() {
             Some(job) if !job.invalid => if job.cancel() {
                 "Locked. Pending work cancelled."
@@ -215,11 +250,39 @@ impl Desktop {
                 "Locked during publication. Check the destination or verify your credentials before retrying."
             },
             Some(_) => return,
+            None if self.gate.is_some()=>"",
             None => "Locked. Running applications stay open.",
         }.into();
     }
     fn start(&mut self, a: Action) {
+        if self.gate.is_some() || self.job.is_some() {
+            return;
+        }
         self.clear();
+        if matches!(a, Create | Open | Recover | Migrate)
+            && let Some(dirs) = directories::UserDirs::new()
+        {
+            let dir = dirs
+                .document_dir()
+                .filter(|d| d.is_dir())
+                .unwrap_or(dirs.home_dir());
+            let initial = dir.join("My vault.rhk");
+            if matches!(a, Create | Migrate) {
+                for i in 1..=1000 {
+                    let next = if i == 1 {
+                        initial.clone()
+                    } else {
+                        dir.join(format!("My vault {i}.rhk"))
+                    };
+                    if next.try_exists().is_ok_and(|v| !v) {
+                        self.path = next.to_string_lossy().into_owned();
+                        break;
+                    }
+                }
+            } else if initial.is_file() {
+                self.path = initial.to_string_lossy().into_owned();
+            }
+        }
         self.note.clear();
         if matches!(a, Create | Rotate | Migrate) {
             match recovery_key() {
@@ -240,6 +303,10 @@ impl Desktop {
             .save(&self.profile, true)
         {
             self.apps = Launcher::load(&self.profile).ok();
+            if self.apps.is_none() {
+                self.gate = Some(Gate::Damaged);
+            }
+            self.lock();
             return Err(e);
         }
         Ok(())
@@ -248,9 +315,15 @@ impl Desktop {
         !self.path.is_empty() && (12..=1024).contains(&self.pass.len()) && self.pass == self.confirm
     }
     fn submit(&mut self, a: Action) -> Result<&'static str> {
+        if self.gate.is_some() || self.job.is_some() {
+            return Err(Error::Locked);
+        }
         let path = Path::new(&self.path);
-        if matches!(a, Create | Setup | Change | Migrate) && self.pass != self.confirm {
-            return Err(Error::Denied);
+        if (matches!(a, Create | Setup | Change | Migrate) && self.pass != self.confirm)
+            || ((matches!(a, SetReset | ChangePin) || (a == Setup && self.enable_reset))
+                && self.new_credential != self.repeat_credential)
+        {
+            return Err(Error::Mismatch);
         }
         if self.action != Some(a)
             || self.reading.is_some()
@@ -261,13 +334,39 @@ impl Desktop {
         }
         match a {
             Setup => {
-                let apps = Launcher::new(&self.pass)?;
+                if self.apps.is_some() {
+                    return Err(Error::Locked);
+                }
+                let mut apps = Launcher::with_reset(
+                    &self.pass,
+                    self.enable_reset.then_some(&self.new_credential),
+                )?;
+                if !self.path.is_empty() {
+                    apps.add(path)?;
+                }
                 apps.save(&self.profile, false)?;
                 self.apps = Some(apps);
-                Ok("Launcher ready. Add an executable to begin.")
+                Ok("Launcher ready. Your PIN will be required when you reopen the locker.")
+            }
+            ChangePin => {
+                self.apps.as_mut().ok_or(Error::Locked)?.change_pin(
+                    &self.profile,
+                    &self.pass,
+                    &self.new_credential,
+                )?;
+                Ok("Launcher PIN changed. Your protected apps and reset settings are unchanged.")
+            }
+            SetReset => {
+                self.apps.as_mut().ok_or(Error::Locked)?.change_reset(
+                    &self.profile,
+                    &self.pass,
+                    &self.new_credential,
+                )?;
+                Ok("Admin reset code saved for this launcher. Keep it somewhere safe.")
             }
             Add | Remove(_) | Launch(_) => {
                 let apps = self.apps.as_mut().ok_or(Error::Locked)?;
+                apps.check_current(&self.profile)?;
                 if let Launch(i) = a {
                     let result = apps.launch(i, Some(&self.pass));
                     let save_log = apps.history().is_some();
@@ -376,22 +475,30 @@ impl Desktop {
             }
             if matches!(
                 a,
-                Add | Open | Create | Migrate | Recover | Backup | Import | Export(_)
+                Open | Create | Migrate | Recover | Backup | Import | Export(_)
             ) {
                 let save = matches!(a, Create | Migrate | Backup | Export(_));
                 ui.label(if save {
                     "New file • existing files are never overwritten"
                 } else {
-                    "Choose a file or type its absolute path"
+                    "Use Browse to choose your file"
                 });
                 ui.horizontal(|ui| {
                     ui.add(
                         TextEdit::singleline(&mut self.path)
                             .desired_width((ui.available_width() - 105.).max(90.))
-                            .hint_text("File path"),
+                            .hint_text("Choose a file…"),
                     );
                     if ui.button("Browse…").clicked() {
-                        let picker = rfd::FileDialog::new();
+                        let mut picker = rfd::FileDialog::new();
+                        if matches!(a, Create | Migrate | Open | Recover | Backup) {
+                            picker = picker
+                                .add_filter("Encrypted vault", &["rhk"])
+                                .add_filter("All files", &["*"]);
+                        }
+                        if save && let Some(name) = Path::new(&self.path).file_name() {
+                            picker = picker.set_file_name(name.to_string_lossy());
+                        }
                         if let Some(path) = if save {
                             picker.save_file()
                         } else {
@@ -402,26 +509,29 @@ impl Desktop {
                     }
                 });
             }
+            if matches!(a, Setup | Add | SetReset | ChangePin) {
+                self.launcher_form(ui, a);
+            }
             if matches!(
                 a,
-                Setup | Create | Change | Migrate | Launch(_) | Remove(_) | Open | Recover | Add
+                Create | Change | Migrate | Launch(_) | Remove(_) | Open | Recover
             ) {
-                let new = matches!(a, Setup | Create | Change | Migrate);
+                let new = matches!(a, Create | Change | Migrate);
                 secret(
                     ui,
                     if new {
-                        "New passphrase • 12+ bytes"
+                        "New vault password • use 12 or more characters"
                     } else if a == Recover {
                         "Offline recovery key"
                     } else if a == Open {
                         "Vault passphrase"
                     } else {
-                        "Launcher passphrase"
+                        "Launcher PIN or password"
                     },
                     &mut self.pass,
                 );
                 if new {
-                    secret(ui, "Confirm passphrase", &mut self.confirm)
+                    secret(ui, "Confirm password", &mut self.confirm);
                 }
             }
             if matches!(a, Create | Rotate | Migrate) {
@@ -457,7 +567,7 @@ impl Desktop {
                 } else {
                     if ui.button("Review recovery warning").clicked() {
                         if !self.creation_fields_valid() {
-                            self.note = "Choose a path and confirm a matching passphrase of 12 to 1024 bytes.".into();
+                            self.note = "Choose a file and confirm your vault password. Use 12 or more characters.".into();
                         } else {
                             self.note.clear();
                             self.issued.reviewing = true;
@@ -508,6 +618,8 @@ impl Desktop {
                     Err(e) => {
                         self.pass.zeroize();
                         self.confirm.zeroize();
+                        self.new_credential.zeroize();
+                        self.repeat_credential.zeroize();
                         self.note = e.to_string()
                     }
                 }
@@ -516,68 +628,6 @@ impl Desktop {
                 self.clear();
                 self.note = "Cancelled. No action taken.".into()
             }
-        });
-    }
-    fn applications(&mut self, ui: &mut Ui) {
-        intro(
-            ui,
-            "Launcher lock",
-            "Require a separate passphrase every time you open an app here. Direct launch bypasses this check. Signed-in sessions and notifications stay available.",
-        );
-        if let Some(apps) = &self.apps {
-            let paths = apps.targets().to_vec();
-            if primary(ui, "+  Add application") {
-                self.start(Add)
-            }
-            if paths.is_empty() {
-                empty(
-                    ui,
-                    "No launcher rules yet",
-                    "Select a trusted executable to add it here.",
-                )
-            }
-            for (i, p) in paths.iter().enumerate() {
-                card(ui, |ui| {
-                    ui.strong(p.file_name().unwrap_or_default().to_string_lossy());
-                    ui.label(RichText::new(p.display().to_string()).size(13.));
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("Launcher lock");
-                        if primary(ui, "Launch") {
-                            self.start(Launch(i))
-                        }
-                        if ui.button("Remove").clicked() {
-                            self.start(Remove(i))
-                        }
-                    });
-                });
-            }
-        } else {
-            card(ui, |ui| {
-                let mut copy = ui.available_rect_before_wrap();
-                if copy.width() > 490. {
-                    let c = copy.right_top() + vec2(-89., 70.);
-                    seal(ui.painter(), c, ui.visuals().dark_mode);
-                    copy.max.x -= 184.;
-                    ui.set_min_height(140.);
-                }
-                // A separate child lets the card retain its full minimum width
-                // while the text wraps before the decorative seal.
-                ui.scope_builder(UiBuilder::new().max_rect(copy), |ui| {
-                    ui.add_space(6.);
-                    ui.label(heading("Protect your first launch", 23.));
-                    ui.label(RichText::new("Choose which apps require a launcher passphrase. Use a different password for your vault.").color(muted(ui)));
-                    ui.add_space(3.);
-                    if primary(ui, "Set up launcher") {
-                        self.start(Setup)
-                    }
-                    ui.add_space(6.);
-                });
-            });
-        }
-        ui.add_space(10.);
-        readable(ui, |ui| {
-            ui.label(heading("OS-enforced restriction", 16.));
-            ui.label(RichText::new("Separate accounts only. Linux lab policy covers one sample for UID 20001. Windows offers an AppLocker preview. Encrypted vaults protect files separately.").color(muted(ui)));
         });
     }
     fn files(&mut self, ui: &mut Ui) {
@@ -692,11 +742,30 @@ impl Desktop {
         if ui.button("GPL-3.0-only license").clicked() {
             self.reading = Some(Reading::License);
         }
+        if let Some(apps) = &self.apps {
+            let label = if apps.has_reset() {
+                "Change admin reset code"
+            } else {
+                "Set admin reset code"
+            };
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Change launcher PIN").clicked() {
+                    self.start(ChangePin);
+                }
+                if ui.button(label).clicked() {
+                    self.start(SetReset);
+                }
+            });
+        }
         ui.strong("Local launcher authentication history");
         ui.label("Off by default. Keep up to 32 timestamps and outcomes. Turning it off clears the history.");
         if let Some(apps) = &mut self.apps {
             let mut track = apps.history().is_some();
             if ui.checkbox(&mut track, "Remember attempts").changed() {
+                if apps.check_current(&self.profile).is_err() {
+                    self.lock();
+                    return;
+                }
                 apps.track(track);
                 if let Err(e) = self.persist() {
                     self.note = e.to_string()
@@ -715,7 +784,7 @@ impl Desktop {
         }
     }
 }
-fn secret(ui: &mut Ui, label: &str, value: &mut String) {
+fn secret(ui: &mut Ui, label: &str, value: &mut String) -> Response {
     let id = ui.label(label).id;
     let mut edit = TextEdit::singleline(value)
         .password(true)
@@ -725,6 +794,7 @@ fn secret(ui: &mut Ui, label: &str, value: &mut String) {
     let response = edit.response.labelled_by(id);
     edit.state.clear_undoer();
     edit.state.store(ui.ctx(), response.id);
+    response
 }
 impl Desktop {
     fn persist_appearance(&mut self) {
@@ -784,7 +854,10 @@ impl eframe::App for Desktop {
                 || self.last.elapsed() >= timeout
                 || !focus
                 || self.vault.as_mut().is_some_and(Vault::expire))
-                && (self.vault.is_some() || self.action.is_some()))
+                && (self.vault.is_some()
+                    || self.action.is_some()
+                    || (self.apps.is_some() && self.gate.is_none())
+                    || (!focus && !self.pass.is_empty())))
         {
             self.lock();
         }
@@ -795,6 +868,14 @@ impl eframe::App for Desktop {
             if let Some(v) = &mut self.vault {
                 v.touch()
             }
+        }
+        if let Some(gate) = self.gate {
+            if let Some(effects) = &mut self.effects {
+                effects.blur(false);
+            }
+            style(ctx, self.appearance.dark);
+            self.lock_screen(ctx, gate);
+            return;
         }
         let prior = self.appearance;
         let effects = self.effects.as_mut().expect("effects live until exit");
@@ -978,7 +1059,10 @@ impl eframe::App for Desktop {
                         }
                     });
             });
-        let protected = sensitive_frame(action_at_start, self.action);
+        if self.gate.is_some() {
+            ctx.request_repaint();
+        }
+        let protected = self.gate.is_some() || sensitive_frame(action_at_start, self.action);
         let (opacity, blur) = self.appearance.effective(caps, protected);
         let color = if dark { INK } else { PAPER };
         let fill = Color32::from_rgba_unmultiplied(
@@ -1067,6 +1151,8 @@ mod tests {
         assert!(!sensitive_frame(None, None));
         for action in [
             Setup,
+            SetReset,
+            ChangePin,
             Add,
             Launch(0),
             Remove(0),

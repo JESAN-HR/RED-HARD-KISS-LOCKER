@@ -204,3 +204,73 @@ fn offline_disclaimer_matches_packaged_notice() {
     );
     assert!(output.stderr.is_empty());
 }
+
+#[test]
+fn short_pin_is_launcher_only_and_reset_is_per_profile() {
+    let temp = tempdir().unwrap();
+    let file = temp.path().join("launcher.json");
+    let vault = temp.path().join("untouched.rhk");
+    fs::write(&vault, b"original fixture").unwrap();
+    for pin in ["", "123", "  1 ", "😀😀😀"] {
+        assert!(matches!(Launcher::new(pin), Err(Error::Pin)));
+    }
+    assert!(matches!(
+        Launcher::with_reset("12345678", Some("12345678")),
+        Err(Error::ResetCode)
+    ));
+    let owner = "synthetic owner verification";
+    let mut a = Launcher::with_reset("2086", Some(owner)).unwrap();
+    a.save(&file, false).unwrap();
+    let data = fs::read_to_string(&file).unwrap();
+    assert!(!data.contains(owner) && !data.contains("2086"));
+    a.verify("2086").unwrap();
+    assert!(a.reset_profile(&file, "2086").is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), data);
+    assert!(matches!(
+        Vault::create(
+            &temp.path().join("short.rhk"),
+            "2086",
+            &recovery_key().unwrap()
+        ),
+        Err(Error::Password)
+    ));
+    let mut another = Launcher::new("2086").unwrap();
+    assert!(!another.has_reset());
+    assert!(another.reset_profile(&file, owner).is_err());
+    let mut stale = Launcher::load(&file).unwrap();
+    let mut b = Launcher::load(&file).unwrap();
+    b.change_reset(&file, "2086", "second private code")
+        .unwrap();
+    assert!(stale.reset_profile(&file, owner).is_err());
+    assert!(file.is_file());
+    let mut current = Launcher::load(&file).unwrap();
+    current.reset_profile(&file, "second private code").unwrap();
+    assert!(!file.exists());
+    assert_eq!(fs::read(vault).unwrap(), b"original fixture");
+}
+
+#[test]
+fn change_legacy_password_to_pin_preserves_rules_and_reset() {
+    let dir = tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    let mut old = Launcher::new(PASS).unwrap();
+    old.add(&std::env::current_exe().unwrap()).unwrap();
+    old.save(&profile, false).unwrap();
+    let before = fs::read(&profile).unwrap();
+    assert!(old.change_pin(&profile, OTHER, "8652").is_err());
+    assert_eq!(fs::read(&profile).unwrap(), before);
+    let mut app = Launcher::load(&profile).unwrap();
+    app.change_reset(&profile, PASS, "offline test reset")
+        .unwrap();
+    assert!(
+        app.change_pin(&profile, PASS, "offline test reset")
+            .is_err()
+    );
+    app.change_pin(&profile, PASS, "8652").unwrap();
+    let mut after = Launcher::load(&profile).unwrap();
+    assert_eq!(after.targets(), old.targets());
+    after.verify("8652").unwrap();
+    assert!(Launcher::load(&profile).unwrap().verify(PASS).is_err());
+    after.reset_profile(&profile, "offline test reset").unwrap();
+    assert!(!profile.exists());
+}

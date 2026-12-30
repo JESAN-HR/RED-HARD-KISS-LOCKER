@@ -1,5 +1,12 @@
 # Changelog
 
+## kiss 0.2 — Local Linux preview
+
+- Find an installed app by name and select **Protect**. The desktop also suggests a vault filename and keeps a file picker for other locations.
+- Set a launcher PIN of four or more characters. The locker now asks on reopening. Existing users can change their password in Settings and keep saved applications.
+- Enroll a separate local reset code to clear the launcher and return to setup. Vault credentials and the encrypted file format are unchanged.
+- Added [Linux test builds and instructions](docs/LINUX-TEST.md) and [new screenshots](docs/GALLERY.md). The previous alpha package set stays separate.
+
 ## v0.1.0-alpha — First public alpha candidate
 
 - Offline launcher authentication and a shared v1 encrypted vault for desktop and Android.

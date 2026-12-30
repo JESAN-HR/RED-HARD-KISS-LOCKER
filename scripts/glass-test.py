@@ -105,7 +105,8 @@ def kwin(home):
 
 def locate():
     global dx, dy
-    proc = start("target/release/red-hard-kiss-locker", env=clients)
+    # Keep the opacity sample area free of app rows and real installed names.
+    proc = start("target/release/red-hard-kiss-locker", env={**clients,"XDG_DATA_DIRS":str(home),"XDG_DATA_HOME":str(home)})
     time.sleep(1.6)
     assert proc.poll() is None
     if not managed:
@@ -198,9 +199,11 @@ with tempfile.TemporaryDirectory() as path:
                 has_blur = True
                 # Count sharp edges in terminal lettering. Ignore the compositor's
                 # low-amplitude grain, which is also present on a plain blurred surface.
+                # The installed-app empty state occupies y=500..520. Only count
+                # the exposed terminal lettering below the foreground label.
                 def detail(im):
                     return sum(abs(sample(im, i, j)[0] - sample(im, i+1, j)[0]) > 15
-                               for i in range(251, 743) for j in range(503, 640))
+                               for i in range(251, 743) for j in range(545, 640))
                 print("Sharp background edges before and after blur", detail(clear), detail(blurred))
                 assert detail(clear) > 100 and detail(blurred) < detail(clear) * .1
                 assert sample(clear, 30, 185) == sample(blurred, 30, 185)
