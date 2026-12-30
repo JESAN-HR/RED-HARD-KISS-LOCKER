@@ -95,7 +95,48 @@ with tempfile.TemporaryDirectory() as name:
         click(300,270);time.sleep(.7)
         assert exported.read_bytes()==sample.read_bytes()
         print("PASS Xvfb vault authentication, list and byte-identical export")
-        click(909,54)
+        # Synchronize on actual writes to a private candidate. Do not guess how
+        # long the import takes or capture the contents of the working form.
+        large = root / "long-import.bin"
+        with large.open("wb") as fixture:
+            fixture.truncate(1024**3)
+        prior = vault.read_bytes()
+        def open_badge():
+            status = ImageGrab.grab(bbox=(691,39,819,68)).convert("RGB")
+            return any(g > r+40 for (r,g,b) in
+                       (status.getpixel((i,j)) for i in range(status.width) for j in range(status.height)))
+        assert open_badge(), "missing open status before import"
+        sink = None
+        try:
+            if compositor:
+                sink = subprocess.Popen(["xmessage", "-title", "RHK focus sink",
+                                         "-geometry", "70x40+1010+700", "Test"])
+                other = x("search", "--sync", "--name", "^RHK focus sink$").splitlines()[0].decode()
+                x("windowfocus", win)
+            click(304,253)
+            click(320,188);type_input(str(large))
+            x("mousemove",300,270,"click",1)
+            deadline = time.monotonic()+6
+            while not any(root.glob(".tmp*")):
+                assert time.monotonic() < deadline, "import did not reach private staging"
+                time.sleep(.01)
+            if compositor:
+                x("windowfocus", other)
+            else:
+                click(868,54)
+            while any(root.glob(".tmp*")):
+                assert time.monotonic() < deadline, "cancelled import did not clean staging"
+                time.sleep(.02)
+            time.sleep(.5)
+            assert vault.read_bytes()==prior, "lock replaced the last known good vault"
+            assert not open_badge(), "late unlocked status"
+            assert app.poll() is None
+            print("PASS slow import cancelled at staging by", "focus loss" if compositor else "Lock now",
+                  "with original unchanged and no late unlock")
+        finally:
+            if sink:
+                sink.terminate();sink.wait()
+                x("windowfocus", win)
         click(70,298)
         capture("recovery.png")
         click(70,350)

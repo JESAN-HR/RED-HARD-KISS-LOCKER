@@ -1,0 +1,22 @@
+Implementation digest for the source handoff
+4e66b8f9f04f04483dd5164e35d4d0e9ba4cfeff345ac32e131cb52d7f62ac2c  RED-HARD-KISS-LOCKER-implementation
+
+python3 scripts/source.py
+scripts/smoke-source.sh
+Prepared wrapper, Cargo and Gradle caches. New extraction outside checkout.
+No system Gradle command. Network namespace with lo only. No SDK or build outputs inside ZIP.
+The following are selected build and verification lines from the clean extraction with the same application sources.
+PASS 122 source files, bytes, modes and CRC
+PASS missing and substituted wrappers rejected
+Only loopback is available
+Gradle 8.11.1
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.87s
+> Task :app:testDebugUnitTest
+> Task :app:assembleDebug
+> Task :app:lintDebug
+BUILD SUCCESSFUL in 2m 58s
+52 actionable tasks: 52 executed
+Verified using v2 scheme (APK Signature Scheme v2): true
+PASS zipalign -c -P 16 4
+PASS arm64-v8a native bytes, JNI export and 16 KiB LOAD alignment
+PASS x86_64 native bytes, JNI export and 16 KiB LOAD alignment

@@ -65,7 +65,11 @@ def check(files):
     required = {JAR, "Cargo.lock", "Cargo.toml", "android/gradlew", "android/gradlew.bat",
                 "android/app/src/main/AndroidManifest.xml", "android/gradle/wrapper/gradle-wrapper.properties",
                 "crates/bridge/src/lib.rs", "crates/desktop/assets/LATO-LICENSE.txt", "scripts/build-android.sh",
-                "scripts/build-linux.sh", "scripts/build-windows.ps1", "scripts/source.py", "scripts/source-files.txt"}
+                "scripts/build-linux.sh", "scripts/build-windows.ps1", "scripts/source.py", "scripts/source-files.txt",
+                "scripts/verify-handoff.py", "scripts/smoke-source.sh", "scripts/android-native.sh", "scripts/verify-apk.sh",
+                "android/app/build.gradle", "android/build.gradle", "android/settings.gradle", "android/gradle.properties",
+                "android/app/src/main/java/org/rhk/locker/MainActivity.kt", "crates/desktop/assets/Lato-Regular.ttf",
+                "crates/desktop/assets/Lato-Bold.ttf", ".github/workflows/local-equivalent.yml", "LICENSE"}
     require(required <= names, f"Missing {required - names}")
     props = (ROOT / "android/gradle/wrapper/gradle-wrapper.properties").read_text().splitlines()
     require([s for s in props if s.startswith("distributionSha256Sum=")] == ["distributionSha256Sum="+DIST_SHA], "distribution hash")

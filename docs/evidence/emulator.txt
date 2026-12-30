@@ -1,0 +1,22 @@
+Disposable Android emulator, AOSP API 35 x86-64, software emulation, no KVM.
+ADB confirmed ro.kernel.qemu=1 and ro.build.version.sdk=35.
+Only the disposable emulator was selected. No physical device was used.
+
+Native Rust executable in the guest
+RHK_TEST_EMULATOR=emulator-5582 scripts/android-core-test.sh
+running 1 test
+test tests::android_actions_share_rust_format ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 584.00s
+
+This standalone executable tests Rust bridge actions on the Android target. It does not install or launch the Kotlin APK.
+
+Installed APK trial
+The guest never reported sys.boot_completed=1 during the observation window.
+The package service initially appeared. The verified debug APK was transferred to the test guest.
+First install failed in Android StorageManagerService.allocateBytes. PackageManagerInternal.freeStorage was unavailable.
+Android logged that its watchdog killed the system process after a main-thread handler was blocked for 98 seconds.
+After the system reported MakePackageManagerServiceReady, a second attempt observed the package and activity services missing.
+The installer returned "Can't find service: package". Neither transfer established a successful installation.
+No installed Compose, provider, rule persistence, rotation, process-death, uninstall or clean-restore pass is claimed.
+Physical strong biometric testing was skipped. No enrollment or screen protection changes.

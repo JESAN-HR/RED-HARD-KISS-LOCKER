@@ -1,6 +1,7 @@
 scripts/test-ui.sh
 PASS Xvfb launcher cancel, wrong passphrase, authorized launch
 PASS Xvfb vault authentication, list and byte-identical export
+PASS slow import cancelled at staging by Lock now with original unchanged and no late unlock
 PASS desktop light and dark theme switching
 PASS launcher profile marker scan
 
@@ -8,5 +9,6 @@ scripts/test-ui.sh glass
 PASS glass active before launcher authentication
 PASS Xvfb launcher cancel, wrong passphrase, authorized launch
 PASS Xvfb vault authentication, list and byte-identical export
+PASS slow import cancelled at staging by focus loss with original unchanged and no late unlock
 PASS desktop light and dark theme switching
 PASS launcher profile marker scan

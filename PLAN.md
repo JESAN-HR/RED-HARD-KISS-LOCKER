@@ -1,43 +1,31 @@
-# RED-HARD-KISS-LOCKER
+# RED-HARD-KISS-LOCKER continuation plan
 
-- [x] Inspect initial tree, license, environment and master brief. Work on disposable fixtures only.
-- [x] Implement Rust vault, recovery, session and headless launcher. Exercise Linux round trips.
-- [x] Build native desktop and reversible scoped Linux policy. Test via Xvfb and isolated accounts where possible.
-- [x] Build Windows and Android adapters, check cross builds and record hardware gaps.
-- [x] Run adversarial storage and lifecycle tests, offline checks and packaging.
-- [x] Review changes and claims, document results, verify review archive.
+**30 December 2026 · Offline alpha.** Continue from the existing Rust workspace and Kotlin app. Preserve GPL-3.0-only licensing, the v1 file format, recovery compatibility, launcher separation and the live glass interface. Use synthetic data and disposable guests. Do not apply OS policies on the host.
 
-Use CODEX_REPORT.md for evidence and continuation. No deployment, enrollment or real account changes.
+## Baseline and glass work
 
-## Next independent session
+- [x] Implement the shared vault, launcher, offline recovery, backup, desktop UI, Android bridge, platform previews and portable packaging.
+- [x] Preserve the top-right control, 20–100% live range, 85% reset, local preferences, foreground contrast, opaque sensitive transitions and compositing fallback. Keep Android in-app only.
+- [x] Test original launch, recovery, failure, storage, install and UI flows. The earlier handoff contained 10 Rust tests and three JVM tests. The current totals below supersede those counts.
 
-- [ ] Reproduce the Linux privileged dispatch discrepancy and check full desktop session locking in a disposable VM.
-- [ ] Exercise the APK on a fully booted accelerated emulator, local document provider and biometric test hardware. The emulator-native Rust action passed.
-- [ ] Verify Windows native execution, Hello, effective audit preview and rollback in isolation. Keep real enforcement disabled until validated.
-- [ ] Review managed Android and 2-of-3 recovery feasibility after baseline platform checks. Seek independent security review before production use.
+## Follow-up by priority
 
-## Glass interface — 2026-12-29
+1. [x] Confirm the 109-file source export dropped a tracked wrapper. Verify the JAR and distribution with Gradle's published checksums. Pin the distribution. Package an explicit inventory and test intact, missing and substituted inputs. Honor an external Cargo target directory.
+2. [x] Bind Android work to a request and live owner. Serialize recreation cleanup. Cancel between provider chunks. Stage privately, retain a warning for unverified output and journal password or recovery changes through acknowledgement.
+3. [x] Authenticate each Android rule edit and launch with the separate launcher passphrase. Test denied, stale, timed-out and conflicting requests, the retry gate and host persistence across reload.
+4. [x] Isolate expensive desktop operations, hide private state on lock, discard late results and serialize publication. Test a deliberately delayed operation and staged rollback.
+5. [x] Offer explicit desktop migration to a new data key, separate recovery material and a fresh path. Compare complete readback and both credentials. Keep the original usable. Verify old and new Linux package interoperability.
+6. [x] Keep Applications scope visible. Repeat the [minimal Linux VM checks](docs/evidence/linux-vm.txt). Keep Linux restricted to a sample and UID 20001. Keep Windows preview-only.
+7. [x] Complete the [Ubuntu console-login comparison](docs/evidence/ubuntu.txt). Removing only CAP_DAC_OVERRIDE reproduced the unprivileged denial. Confirm owner access, denial after tool removal and independent rollback.
+8. [x] Repeat release formatting, strict Clippy, 13 Rust tests, 12 JVM tests, lint, debug assembly, APK verification, Windows GNU cross-build and portable reinstall. Repeat Xvfb and all five display modes. Verify 20 opacity captures, separate default and compact views and KWin X11 blur.
+9. [x] Record [native and emulator limits](docs/evidence/emulator.txt). The Android guest ran the Rust test. Its system watchdog stopped the process before a usable APK session. Verify both ZIPs, report, evidence, disconnected extraction and adjacent SHA-256 files.
 
-- [x] Inspect eframe 0.32.3, native window handles and existing sensitive flows. Prepare isolated compositors.
-- [x] Add background-only alpha, capability detection, native blur and a private local appearance file.
-- [x] Polish desktop and Compose surfaces, keep sensitive states opaque, preserve launcher and vault flows.
-- [x] Exercise fallback, live adjustment, restart, focus, input boundaries and five composited screenshots.
-- [x] Repeat available build, UI and platform checks. Refresh the report, evidence and packages.
+## Verification and next work
 
-The 85% default, live 20–100% adjustment, reset, local persistence, opaque action frames and fallback are implemented. Native eframe backgrounds and the Compose in-app theme keep controls separate from the transparency setting. The portable builds and Android debug APK have been refreshed.
+- [Build and platform guide](docs/PLATFORMS.md) · [Code review and evidence](CODEX_REPORT.md) · [Recovery drill](docs/RECOVERY.md)
+- [ ] Test the complete installed Android app on an accelerated, disposable emulator. Exercise navigation, denied and successful rule edits across restart, slow and rejected provider writes, stop, rotation, process death, local backup, uninstall and clean recovery. Use a separate test device for strong biometric enrollment, cancellation and invalidation.
+- [ ] Run Windows binaries, file recovery, Hello cancellation, native DWM and fallback and read-only AppLocker evaluation on a disposable Windows VM. Keep enforcement disabled.
+- [ ] Validate session locking and real suspend, screen-reader use and Wayland blur on a compositor advertising the native protocol. Assess actual disk exhaustion and abrupt power loss in disposable environments.
+- [ ] Arrange independent security review before production use. Managed-device features and threshold recovery remain outside the current personal build.
 
-- Passed 10 Rust tests, native and Windows cross-target Clippy, Linux and Windows release builds, 3 Android JVM tests, Android lint, APK verification, portable reinstall and JNI comparison.
-- Passed the existing launcher and vault UI flows with and without compositing. Tested xcompmgr, Weston, KWin X11, KWin Wayland and plain Xvfb. Verified KWin X11 blur, interruption during password setup, compositor loss on X11 and input boundaries. [Compositor log](docs/evidence/glass.txt) · [UI checks](docs/evidence/xvfb.txt)
-- The [capture matrix](CODEX_REPORT.md#real-desktop-captures) contains all four 30%, 50%, 70%, 85% and 100% series. Compare [KWin before](docs/evidence/glass/kwin-x11-before.png) and [after native blur](docs/evidence/glass/kwin-x11-blur.png).
-- [ ] Verify Wayland blur on KWin with the native blur protocol available. Both software Wayland sessions lacked it.
-- [ ] Verify native Windows DWM behavior, fallback and input handling in a Windows VM. Verify Android Compose appearance and sensitive transitions on a fully booted emulator or a test device. Follow [the platform guide](docs/PLATFORMS.md#window-effects-and-compositor-tests).
-
-## Follow-up implementation · December 2026
-
-- [x] Read the follow-up specification and baseline handoff. Confirm the original ZIP omitted the tracked Gradle wrapper. Verify the wrapper and distribution against Gradle's published hashes.
-- [x] Pin and package the wrapper, allowlist source inputs and test outside the checkout without networking.
-- [x] Isolate Android operations, picker state, credential receipts and external publication. Test cancellation and failure boundaries.
-- [x] Authenticate Android launcher edits and test stale and conflicting requests.
-- [ ] Exercise the Linux guest policy in a full disposable Ubuntu VM.
-- [x] Move desktop vault work off the UI thread. Test late success after lock and full readback of a migrated vault with both credentials.
-- [ ] Rerun builds, UI and compositor tests, offline package checks and available native trials. Refresh evidence, both ZIPs and digests.
+Recompute the implementation identifier after source or allowlist changes. Refresh the affected evidence and use `scripts/source.py`, `scripts/smoke-source.sh`, `scripts/review.py` and `scripts/verify-handoff.py` in that order. Preserve any local edits when continuing.

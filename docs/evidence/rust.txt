@@ -1,47 +1,48 @@
 scripts/check.sh (release, locked, offline)
-    Checking red-hard-kiss-locker v0.1.0 (workspace/crates/desktop)
-    Finished `release` profile [optimized] target(s) in 1.68s
-   Compiling red-hard-kiss-locker v0.1.0 (workspace/crates/desktop)
-    Finished `release` profile [optimized] target(s) in 3.19s
+    Finished `release` profile [optimized] target(s) in 1.56s
+    Finished `release` profile [optimized] target(s) in 0.80s
      Running unittests src/lib.rs (target/release/build/locker/ec1d33d3312e2332/out/locker-ec1d33d3312e2332)
 
-running 1 test
+running 3 tests
+test storage::tests::cancelled_staging_rollback_and_one_way_publication ... ok
 test vault::tests::a7_interrupted_rotation_and_disk_full ... ok
+test vault::tests::verified_migration_is_independent_and_keeps_original ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.85s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.50s
 
-     Running unittests src/main.rs (target/release/build/locker/b898c705cec04c73/out/rhk-b898c705cec04c73)
+     Running unittests src/main.rs (target/release/build/locker/6fa63feb5ba36732/out/rhk-6fa63feb5ba36732)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/flows.rs (target/release/build/locker/9a21be8f405e27fc/out/flows-9a21be8f405e27fc)
+     Running tests/flows.rs (target/release/build/locker/9e32e54d8a593fbb/out/flows-9e32e54d8a593fbb)
 
 running 5 tests
+test a2_direct_launch_outlives_profile ... ok
 test a4_corruption_does_not_publish ... ok
 test a3_hashes_and_a8_private_storage ... ok
-test a2_direct_launch_outlives_profile ... ok
 test a1_cancel_deny_timeout_and_retry ... ok
 test a5_recovery_rotation_and_a6_clean_preferences ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.98s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.31s
 
-     Running unittests src/lib.rs (target/release/build/locker-android/b1a8644a7c4c0a92/out/locker_android-b1a8644a7c4c0a92)
+     Running unittests src/lib.rs (target/release/build/locker-android/2d55613d07c1fd72/out/locker_android-2d55613d07c1fd72)
 
 running 1 test
 test tests::android_actions_share_rust_format ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.57s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.41s
 
-     Running unittests src/main.rs (target/release/build/red-hard-kiss-locker/88030fa4e6999de3/out/red_hard_kiss_locker-88030fa4e6999de3)
+     Running unittests src/main.rs (target/release/build/red-hard-kiss-locker/215c04fc6221bf12/out/red_hard_kiss_locker-215c04fc6221bf12)
 
-running 3 tests
+running 4 tests
 test glass::tests::fallback_and_sensitive_override_all_preferences ... ok
-test glass::tests::save_reload_and_reject_invalid_files ... ok
 test tests::every_action_protects_entry_display_and_dismissal ... ok
+test glass::tests::save_reload_and_reject_invalid_files ... ok
+test worker::tests::slow_job_cannot_unlock_or_replace_after_lock ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
 
    Doc-tests locker
 
@@ -55,12 +56,14 @@ running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-    Finished `release` profile [optimized] target(s) in 0.62s
+    Finished `release` profile [optimized] target(s) in 0.66s
 Launcher lock: cancel denied, authorized program exited successfully.
 Encrypted vault: recovered after lock and reopen. Export matches byte for byte.
 
 Windows strict Clippy and cross build
+    Checking locker v0.1.0 (workspace/crates/locker)
     Checking red-hard-kiss-locker v0.1.0 (workspace/crates/desktop)
-    Finished `release` profile [optimized] target(s) in 1.28s
+    Finished `release` profile [optimized] target(s) in 2.95s
+   Compiling locker v0.1.0 (workspace/crates/locker)
    Compiling red-hard-kiss-locker v0.1.0 (workspace/crates/desktop)
-    Finished `release` profile [optimized] target(s) in 7.63s
+    Finished `release` profile [optimized] target(s) in 17.16s

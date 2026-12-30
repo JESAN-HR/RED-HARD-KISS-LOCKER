@@ -119,3 +119,4 @@ scripts/test-ui.sh
 scripts/test-vm.sh
 scripts/ui-test.py
 scripts/verify-apk.sh
+scripts/verify-handoff.py

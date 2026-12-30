@@ -11,3 +11,5 @@
 .kotlin/
 local.properties
 /android/app/src/main/jniLibs/
+*.zip.sha256
+__pycache__/

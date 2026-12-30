@@ -51,4 +51,4 @@ other::r-x
 guest: exec: line 0: /opt/rhk-demo/sample: Permission denied
 PASS removal leaves policy in force, independent rollback succeeds
 RHK_VM_SUCCESS
-[   24.111314] reboot: Power down
+[   20.828257] reboot: Power down

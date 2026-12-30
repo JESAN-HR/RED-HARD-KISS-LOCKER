@@ -1,122 +1,228 @@
-"""Full Ubuntu Server serial login comparison. Run only against the signed disposable cloud image."""
+"""Signed Ubuntu Server guest, normal serial PAM logins, ephemeral local ACL fixture."""
+import hashlib
+import json
+import os
 from pathlib import Path
-import base64, hashlib, os, secrets, subprocess, tempfile
-import pexpect, time
+import re
+import secrets
+import subprocess
+import tempfile
+import time
+
+import pexpect
+
 root = Path.cwd()
 base = root / ".tools/vm/usr"
 image = root / ".tools/noble/noble-server-cloudimg-amd64.img"
-subprocess.run(["gpgv","--keyring","/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg",
-                "SHA256SUMS.gpg","SHA256SUMS"],cwd=image.parent, check=True)
-with image.open("rb") as src:
-    digest = hashlib.file_digest(src, "sha256").hexdigest()
-assert digest + " *" + image.name in (image.parent/"SHA256SUMS").read_text().splitlines()
-with tempfile.TemporaryDirectory() as tmp:
-    work = Path(tmp)
-    seed = work/"seed"
-    seed.mkdir()
-    (seed/"meta-data").write_text("instance-id: rhk-lab\nlocal-hostname: rhklab\n")
-    (seed/"network-config").write_text('version: 2\nethernets: {}\n')
+env = dict(os.environ, LD_LIBRARY_PATH=str(base / "lib/x86_64-linux-gnu"))
+
+
+def check(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def prepare(work):
+    subprocess.run(["gpgv", "--keyring", "/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg",
+                    "SHA256SUMS.gpg", "SHA256SUMS"], cwd=image.parent, check=True)
+    with image.open("rb") as src:
+        digest = hashlib.file_digest(src, "sha256").hexdigest()
+    check(digest + " *" + image.name in (image.parent / "SHA256SUMS").read_text().splitlines(),
+          "Image does not match signed checksums")
+    print("PASS signed Ubuntu image", digest[:16])
+    # No loop devices, guest mounts, host account edits or in-place changes to the image.
+    subprocess.run([base / "bin/qemu-img", "convert", "-f", "qcow2", "-O", "raw", image, "disk"],
+                   env=env, cwd=work, check=True)
+    table = json.loads(subprocess.check_output(["sfdisk", "--json", "disk"], cwd=work))["partitiontable"]
+    size = table["sectorsize"]
+    for part, label in [(1, "root"), (16, "boot")]:
+        spec = next(t for t in table["partitions"] if Path(t["node"]).name == f"disk{part}")
+        subprocess.run(["dd", "if=disk", "of="+label, "bs=1M", "iflag=skip_bytes,count_bytes",
+                        f"skip={spec['start']*size}", f"count={spec['size']*size}",
+                        "conv=sparse", "status=none"], cwd=work, check=True)
+
+    def fs(command, disk="root"):
+        result = subprocess.run(["debugfs", "-w", "-R", command, disk], cwd=work,
+                                check=True, text=True, capture_output=True)
+        check(len(result.stderr.splitlines()) <= 1, "Guest filesystem preparation failed: "+result.stderr)
+        return result.stdout
+
+    files = fs("ls -l /", "boot")
+    for prefix, local in (("vmlinuz-", "kernel"), ("initrd.img-", "initrd")):
+        name = next(row.split()[-1] for row in files.splitlines() if row.split() and row.split()[-1].startswith(prefix))
+        check(re.fullmatch(r"[a-z0-9.-]+", name), "Unexpected guest boot file")
+        fs(f"dump /{name} {local}", "boot")
     password = secrets.token_hex(14)
-    hashed = subprocess.check_output(["openssl","passwd","-6","-stdin"],input=password.encode()).decode().strip()
-    data = """#cloud-config
-users:
-  - name: labowner
-    uid: 20000
-    shell: /bin/bash
-    sudo: ALL=(ALL) NOPASSWD:ALL
-    lock_passwd: false
-    passwd: HASH
-  - name: rhkguest
-    uid: 20001
-    shell: /bin/bash
-    lock_passwd: false
-    passwd: HASH
-write_files:
-""".replace("HASH",hashed)
-    for src, dest in [("platform/linux/rhk-policy","/opt/lab/policy"),("/usr/bin/getfacl","/usr/bin/getfacl"),("/usr/bin/setfacl","/usr/bin/setfacl")]:
-        data+=f"  - path: {dest}\n    permissions: '0755'\n    encoding: b64\n    content: {base64.b64encode(Path(src).read_bytes()).decode()}\n"
-    data+="""runcmd:
-  - mkdir -p /opt/rhk-demo
-  - cp /usr/bin/true /opt/rhk-demo/sample
-  - chmod 755 /opt /opt/rhk-demo /opt/rhk-demo/sample
-  - echo RHK_READY >/dev/ttyS0
-"""
-    (seed/"user-data").write_text(data)
-    disk = work/"seed.iso"
-    subprocess.run(["xorriso","-as","mkisofs","-quiet","-volid","cidata","-joliet","-rock","-o",disk,seed],check=True)
-    os.environ["LD_LIBRARY_PATH"]=str(base/"lib/x86_64-linux-gnu")
-    os.environ["TMPDIR"]=str(work)
-    args=["-accel","tcg","-cpu","max","-m","1024","-smp","1","-nodefaults","-display","none","-serial","stdio",
-          "-nic","none","-no-reboot","-L",str(base/"share/qemu"),"-bios",str(base/"share/seabios/bios-256k.bin"),
-          "-drive",f"file={image},format=qcow2,if=virtio,snapshot=on","-drive",f"file={disk},format=raw,media=cdrom,readonly=on"]
-    vm=pexpect.spawn(str(base/"bin/qemu-system-x86_64"),args,timeout=1200,encoding='utf8',codec_errors='ignore')
+    digest = subprocess.check_output(["openssl", "passwd", "-6", "-stdin"],
+                                     input=password.encode()).decode().strip()
+    # Keep the stock Ubuntu kernel, initrd, systemd, agetty, login, PAM and user shells.
+    # A narrow systemd target skips network/cloud provisioning on this offline guest.
+    # ttyS0 already exists in the devtmpfs mounted by the signed initrd.
+    # TCG may miss the udev unit's 90 s deadline. Preserve Ubuntu's actual
+    # agetty command and PAM login, ordering the getty after our fixture.
+    getty = fs("cat /usr/lib/systemd/system/serial-getty@.service")
+    service = getty.split("[Service]", 1)[1].split("[Install]", 1)[0]
+    check("/sbin/agetty" in service, "No Ubuntu getty")
+    (work / "login").write_text("""[Unit]
+Description=Ubuntu serial login on ttyS0
+DefaultDependencies=no
+Requires=rhk-fixture.service
+After=rhk-fixture.service
+[Service]""" + service.replace("%I", "ttyS0").replace("%i", "ttyS0"))
+    (work / "target").write_text("""[Unit]
+Description=Offline console lab
+DefaultDependencies=no
+Requires=rhk-fixture.service rhk-login.service
+After=rhk-fixture.service
+""")
+    (work / "unit").write_text("""[Unit]
+Description=One-time synthetic accounts and fixture
+DefaultDependencies=no
+Before=rhk-login.service
+[Service]
+Type=oneshot
+TimeoutStartSec=300
+ExecStart=/bin/sh /rhk-prepare
+RemainAfterExit=yes
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+""")
+    (work / "prepare").write_text("""set -eu
+test -c /dev/ttyS0
+mkdir -p /run/lock /run/user /var/log /etc/sudoers.d
+echo '127.0.1.1 rhklab' >>/etc/hosts
+hostname rhklab
+for pair in labowner:20000 rhkguest:20001; do
+    name=${pair%:*}
+    n=${pair#*:}
+    groupadd -g "$n" "$name"
+    useradd -m -u "$n" -g "$n" -s /bin/bash "$name"
+    echo "$name:HASH" | chpasswd -e
+done
+printf '%s\\n' 'labowner ALL=(ALL) NOPASSWD:ALL' >/etc/sudoers.d/rhk-lab
+chmod 440 /etc/sudoers.d/rhk-lab
+mkdir -p /opt/rhk-demo /opt/lab
+install -m 755 /rhk-policy /opt/lab/policy
+install -m 755 /rhk-getfacl /usr/bin/getfacl
+install -m 755 /rhk-setfacl /usr/bin/setfacl
+install -m 755 /usr/bin/true /opt/rhk-demo/sample
+chmod 755 /opt /opt/rhk-demo
+echo RHK_READY
+""".replace('"$name:HASH"', '"$name:"\'' + digest + "'"))
+    for local, dest in (("target", "/etc/systemd/system/rhk.target"),
+                        ("unit", "/etc/systemd/system/rhk-fixture.service"),
+                        ("login", "/etc/systemd/system/rhk-login.service"),
+                        ("prepare", "/rhk-prepare")):
+        fs(f"write {local} {dest}")
+    for source, label in [(root / "platform/linux/rhk-policy", "policy"),
+                          (Path("/usr/bin/getfacl"), "getfacl"), (Path("/usr/bin/setfacl"), "setfacl")]:
+        (work / label).write_bytes(source.read_bytes())
+        fs(f"write {label} /rhk-{label}")
+    fs("set_inode_field /rhk-prepare mode 0100600")
+    return password
+
+
+def trial(vm, password):
+    deadline = time.monotonic()+900
+    stages = ["RHK_READY", "Linux version ", "Welcome to", "Started Serial Getty",
+              "Failed to start", "Kernel panic", "ALERT!", "Reached target", "initramfs)"]
+    while True:
+        seen = vm.expect_exact(stages, timeout=max(1, deadline-time.monotonic()))
+        if seen == 0:
+            break
+        line = vm.readline().strip()
+        if seen in (1, 2, 3, 4, 7):
+            print("Boot stage", stages[seen], re.sub(r"\x1b\[[0-9;]*m", "", line)[:100])
+        check(seen not in (5, 6, 8), "Ubuntu boot failed")
+    print("PASS guest fixture prepared, no host mounts or network")
+
+    def login(user):
+        print("Console login", user)
+        vm.expect_exact("login: ", timeout=180)
+        print("Serial login prompt received")
+        vm.sendline(user)
+        vm.expect_exact("Password:", timeout=120)
+        print("Password challenge received")
+        vm.sendline(password)
+        vm.expect_exact("$ ", timeout=240)
+        print("Authenticated shell received")
+        vm.sendline("stty -echo; export TERM=dumb; PS1='LAB''> '")
+        vm.expect_exact("LAB> ", timeout=90)
+
+    def run(command, expected=0):
+        print("Guest command", command)
+        vm.sendline(command+"; echo __STATUS__$?")
+        vm.expect(r"__STATUS__(\d+)", timeout=120)
+        status = int(vm.match.group(1))
+        result = vm.before.replace("\r", "").strip()
+        print(result, "exit", status)
+        vm.expect_exact("LAB> ", timeout=90)
+        if expected is None:
+            check(status in (0, 126), "Unexpected dispatcher status")
+            return status
+        check(status == expected, f"Observed {status}, expected {expected}")
+        return result
+
+    target = "/opt/rhk-demo/sample"
+    identity = "id; grep -E '^(Uid|Gid|Groups|CapEff|CapBnd):' /proc/self/status; stat -c '%d:%i %u:%g %a' "+target
+    login("labowner")
+    run("grep PRETTY_NAME /etc/os-release; uname -r; setpriv --version; "+identity)
+    run("sudo /opt/lab/policy preview")
+    baseline = run("getfacl -cn "+target)
+    run("sudo /opt/lab/policy apply --owner-approved")
+    run("getfacl -cn "+target)
+    run(target)
+    # A root dispatcher can retain capabilities at the initial exec check.
+    # Remove only DAC_OVERRIDE *before* starting it, then compare the same UID,
+    # GID, supplementary group, path, inode and unmodified ACL.
+    drop = "sudo setpriv --bounding-set=-dac_override "
+    options = "setpriv --reuid=20001 --regid=20001 --groups=20001 "
+    switch = "sudo " + options
+    run("sudo grep -E '^(CapEff|CapBnd):' /proc/self/status")
+    run(drop+"grep -E '^(CapEff|CapBnd):' /proc/self/status")
+    first = run("sudo setpriv --reuid=20001 --regid=20001 --clear-groups "+target, None)
+    grouped = run(switch+target, None)
+    print("Observed privileged dispatcher exit codes", first, grouped)
+    run(drop+options+target, 126)
+    run(switch+'sh -c "' + identity + '"')
+    run(switch+"sh -c 'exec "+target+"'", 126)
+    run("getfacl -cn "+target)
+    vm.sendline("exit")
+    login("rhkguest")
+    run(identity)
+    run(target, 126)
+    run("/usr/bin/true")
+    run("/opt/lab/policy rollback --owner-approved", 3)
+    vm.sendline("exit")
+    login("labowner")
+    run("sudo rm /opt/lab/policy && test ! -e /opt/lab/policy")
+    run(drop+options+target, 126)
+    run(switch+"sh -c 'exec "+target+"'", 126)
+    run("sudo setfacl -b "+target)
+    check(run("getfacl -cn "+target) == baseline, "ACL mismatch after independent rollback")
+    run(drop+options+target)
+    vm.sendline("exit")
+    login("rhkguest")
+    run(identity)
+    run(target)
+    print("PASS guest and owner console logins, capability-restricted and shell denial, removal and independent rollback")
+
+
+with tempfile.TemporaryDirectory(dir=root / ".tools") as tmp:
+    work = Path(tmp)
+    password = prepare(work)
+    args = ["-accel", "tcg", "-cpu", "max", "-m", "1024", "-smp", "1", "-nodefaults",
+            "-display", "none", "-serial", "stdio", "-nic", "none", "-no-reboot",
+            "-L", str(base/"share/qemu"), "-bios", str(base/"share/seabios/bios-256k.bin"),
+            "-drive", "file=root,format=raw,if=virtio", "-kernel", "kernel", "-initrd", "initrd",
+            "-append", "root=/dev/vda rw console=ttyS0 fstab=no cloud-init=disabled systemd.unit=rhk.target "
+                       "systemd.show_status=yes systemd.mask=systemd-networkd-wait-online.service"]
+    vm = pexpect.spawn(str(base/"bin/qemu-system-x86_64"), args, cwd=tmp, env=env,
+                       timeout=120, encoding="utf8", codec_errors="ignore")
     try:
-        milestones=["RHK_READY", "Linux version ", "Reached target", "Starting cloud-init", "Cloud-init v.", "Failed to start", "login: ", "Kernel panic", "No bootable device", "Booting from Hard Disk", "Ubuntu 24.04", "Welcome to"]
-        deadline=time.monotonic()+1200
-        while True:
-            seen=vm.expect_exact(milestones,timeout=max(1,deadline-time.monotonic()))
-            if seen==0: break
-            print("Boot stage",milestones[seen],flush=True)
-            if seen in (7,8): raise SystemExit(1)
-        print("PASS signed Ubuntu guest booted without host mounts or network",flush=True)
-        def login(user):
-            print("Console login",user,flush=True)
-            if user=="labowner" and not getattr(login,"started",False):
-                vm.sendline("")
-                vm.expect("login: ",timeout=120)
-                login.started=True
-            vm.sendline(user)
-            vm.expect("Password:",timeout=60)
-            vm.sendline(password)
-            vm.expect(r"\$ ",timeout=90)
-            vm.sendline("stty -echo; export TERM=dumb; PS1=LAB\\>\\ ")
-            vm.expect_exact("LAB> ",timeout=30)
-        def run(command, expected=0):
-            print("Guest command",command,flush=True)
-            vm.sendline(command+"; echo __STATUS__$?")
-            vm.expect(r"__STATUS__(\d+)",timeout=60)
-            status=int(vm.match.group(1))
-            result=vm.before.replace("\r","").strip()
-            print(result,"exit",status,flush=True)
-            assert status==expected,(status,expected)
-            vm.expect_exact("LAB> ",timeout=30)
-        def logout():
-            vm.sendline("exit")
-            vm.expect("login: ",timeout=60)
-        target="/opt/rhk-demo/sample"
-        identity="id; grep -E '^(Uid|Gid|Groups|CapEff):' /proc/self/status; stat -c '%d:%i %u:%g %a' "+target
-        login("labowner")
-        run("grep PRETTY_NAME /etc/os-release; uname -r; "+identity)
-        run("sudo /opt/lab/policy preview")
-        run("sudo /opt/lab/policy apply --owner-approved")
-        run("getfacl -cn "+target)
-        run(target)
-        switch="sudo setpriv --reuid=20001 --regid=20001 --clear-groups "
-        run(switch+"sh -c \"id; grep CapEff /proc/self/status\"")
-        run(switch+target,126)
-        run(switch+"sh -c 'exec "+target+"'",126)
-        logout()
-        login("rhkguest")
-        run(identity)
-        run(target,126)
-        run("/usr/bin/true")
-        run("/opt/lab/policy rollback --owner-approved",3)
-        logout()
-        login("labowner")
-        run("sudo rm /opt/lab/policy && test ! -e /opt/lab/policy")
-        run(switch+target,126)
-        run("sudo setfacl -b "+target+" && getfacl -cn "+target)
-        run(switch+target)
-        logout()
-        login("rhkguest")
-        run(identity)
-        run(target)
-        print("PASS guest and owner console logins, matching direct/child denial, removal and independent rollback")
-    except (pexpect.EOF,pexpect.TIMEOUT):
-        # Never log login input, cloud-init secrets or unfiltered boot messages.
-        for line in vm.before.splitlines():
-            if "qemu-system-x86_64:" in line: print(line[:300])
-        print("Guest did not reach the next expected console state",flush=True)
-        raise SystemExit(1) from None
+        trial(vm, password)
+    except (pexpect.EOF, pexpect.TIMEOUT):
+        raise SystemExit("Guest did not reach the next expected console state") from None
     finally:
         vm.close(force=True)

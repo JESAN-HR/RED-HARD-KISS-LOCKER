@@ -1,16 +1,73 @@
-# RED-HARD-KISS-LOCKER — independent review handoff
+# RED-HARD-KISS-LOCKER review handoff
 
-**Verdict — testable alpha, 29 December 2026.** Use disposable data. The Linux launcher and vault have end-to-end evidence and a deliberately narrow separate-user enforcement demonstration. Windows is cross-built. Android has a debug build, native libraries and partial runtime evidence. This is a self-review without an independent security audit. No distribution, production signing, real account changes or device enrollment occurred.
+**30 December 2026 · Testable alpha for synthetic data.** The desktop launcher, restricted-account experiment and encrypted vault have separate boundaries. Opening an app directly bypasses launcher rules. Removing the launcher removes that gate. A vault protects only its encrypted contents. Keep a verified independent backup and separate recovery material.
 
 ## Revision and environment
 
-The glass interface builds on `1a1799a`, following the original Rust implementation in `0752481` and handoff in `125ac3c`. The current working tree includes the validation and review changes. Build outputs and local tool downloads are ignored.
+The checkout resumed at `ba7998b06aa026b3876acbad3d9e48af11c8dd95`. This includes the earlier glass changes and the application fixes made before the interruption. The worktree also contains uncommitted handoff validation, the Ubuntu and live desktop cancellation tests, packaging and ignore-list changes, documentation and refreshed evidence. No push, deployment, device enrollment, production signing or host policy change was performed during this review.
 
-- Ubuntu 26.04.1 x86-64 host, kernel 7.0.0-38-generic, 8 logical CPUs and about 7 GiB RAM. Rust/Cargo 1.101.0, GCC 15.2.0. Native Linux GUI driven under Xvfb. QEMU 10.2.1 TCG booted a network-free Ubuntu 7.0.0-14-generic guest with minimal BusyBox initramfs, no host mounts and a synthetic guest UID.
-- Windows GNU x86-64 target with MinGW-w64 GCC 13.2, no Windows runtime. Android Studio SDK, JDK 17.0.20.1, Gradle 8.11.1, AGP 8.9.3, Kotlin 2.2.10, API 35, NDK r27c. Android 35 x86-64 AOSP software emulator, no KVM, no physical devices.
-- Native eframe 0.32.3 desktop replaces the proposed webview to keep credentials in process and remove script IPC. Rust is the desktop frontend language. Native release build and Clippy cover its type checking. The Kotlin app uses Compose and a fixed-command JNI bridge. No network service, remote asset or Android INTERNET permission is required.
+The implementation identifier covers paths, modes and bytes of non-document inputs, including the reviewed source inventory. It excludes Markdown and evidence so the report can name its own build. Recompute with `python3 scripts/source.py --id`. The separate ZIP checksums cover all delivered bytes.
 
-The project-local ignored tool and build caches are retained for offline work. They occupy several GiB and are excluded from every handoff archive. See [architecture](docs/ARCHITECTURE.md), [format](docs/VAULT-FORMAT.md) and [platforms and references](docs/PLATFORMS.md). Core files are crates/locker/src/{vault,storage,launcher,lib}.rs. The CLI is main.rs in that crate. The native desktop and Android bridge are crates/desktop and crates/bridge. Android UI and Keystore code are under android/app/src/main. Policy previews live in platform. Scripts contain every automated trial.
+```text
+4e66b8f9f04f04483dd5164e35d4d0e9ba4cfeff345ac32e131cb52d7f62ac2c  RED-HARD-KISS-LOCKER-implementation
+e55ead9831ff314cc644c31210f8b7e79ed485b0415ecdd4c98b74bb4654a0e9  RED-HARD-KISS-LOCKER-SOURCE.zip (reviewed input only, 109 files)
+```
+
+- **Host** — Ubuntu 26.04.1 x86-64, Linux 7.0.0-38-generic, Rust and Cargo 1.101.0, GCC 15.2.0, eframe 0.32.3. Windows GNU cross-target with MinGW-w64 GCC 13.2.
+- **Android** — OpenJDK 17.0.20.1, Gradle 8.11.1, Android Gradle Plugin 8.9.3, Kotlin 2.2.10, SDK 35, Build Tools 35.0.0, NDK r27c. Debug APK only.
+- **Virtualization** — QEMU 10.2.1 software emulation. AOSP API 35 x86-64 emulator. No KVM, physical biometric device or Windows desktop available. [Reproduction guide](docs/PLATFORMS.md)
+
+## Findings, fixes and regression evidence
+
+### 1. Source packaging and disconnected builds
+
+The previous source export omitted the repository's tracked `android/gradle/wrapper/gradle-wrapper.jar`. Without it, the shell wrapper could not load GradleWrapperMain. The JAR and downloaded binary ZIP matched the [official Gradle 8.11.1 checksums](https://gradle.org/release-checksums/). Both expected hashes are in `scripts/source.py`. The distribution hash is also pinned in `android/gradle/wrapper/gradle-wrapper.properties`.
+
+The new packer uses `scripts/source-files.txt`, rejects unsafe or missing inputs, preserves executable modes, and checks every byte and CRC. The only included build-tool binary is the verified wrapper. Local SDKs, build caches, packaged apps, real vaults, keys and credentials stay out. An extraction trial also found that `scripts/android-native.sh` copied from a fixed target directory. It now honors CARGO_TARGET_DIR. The build script runs APK verification after assembly.
+
+Run `python3 scripts/source.py` and `scripts/smoke-source.sh` after [first-time prefetch](docs/PLATFORMS.md#first-time-android-prefetch-with-connectivity). The expected outcome is a rejected missing or substituted wrapper, followed by a successful build from the intact extraction with only loopback available. The omission and substitution checks both failed closed. The restored wrapper reported 8.11.1. Cargo metadata, three extracted library tests, both Android native builds, JVM tests, lint, debug assembly and APK checks completed with only loopback available. The caches were prepared in advance. This does not establish a cold-cache build without connectivity. [Extraction evidence](docs/evidence/source.txt) · [APK inspection](docs/evidence/apk.txt)
+
+### 2. Android operation ownership and recovery
+
+Previously a late generation check could discard a message after a provider had already received plaintext. The activity also reused mutable picker fields and fixed staging filenames. `MainActivity.kt`, `Operations.kt`, `Biometrics.kt`, `Native.kt` and `crates/bridge/src/lib.rs` now bind work to a single owner, immutable selection and per-request private directory. The process queue serializes old and replacement activities. Manual lock, inactivity, stop and destruction invalidate the ticket. Recreated activities abandon picker requests and require a fresh selection. Mutable credential and transfer buffers are cleared on exit. The native call can finish privately after lock.
+
+External publication is admitted only with a live ticket. Transfers recheck at 64 KiB boundaries and validate a full readback. Already admitted calls may finish. A provider can create an empty document before authentication or retain partial plaintext. The warning survives interruption. Inspect only the newly created document in Files, preserve the previous good copy and retry to a fresh destination. The app never deletes a provider URI.
+
+Password and recovery edits prepare a separate encrypted candidate. A synced receipt records the action and an encrypted header digest. Cancellation is ordered against final rename. **Verify & list files** reports which generation is present after authentication, and explicit acknowledgement is required before further rewrites. This needs extra free space. A process crash, uncooperative provider or power loss on actual hardware still needs testing.
+
+Run `scripts/build-android.sh` and `scripts/check.sh`. The host tests in `OperationsTest.kt` pause before publication and during a write. Expected and observed outcomes were zero opens before admission after lock, one 65,536-byte admitted chunk during cancellation, no stale success, a retained review warning, cleanup of private staging and a successful fresh retry. Rejected output, simulated no-space failures, mismatched readback, stale picker results, restart cleanup, deadline expiry and both sides of a receipt interruption passed. Rust bridge tests compared import, export, encrypted backup and restore bytes and verified changed credentials. These are controlled host tests. See [JVM results](docs/evidence/android.txt), [Rust results](docs/evidence/rust.txt) and [emulator coverage](docs/evidence/emulator.txt).
+
+### 3. Authenticated Android launcher rules
+
+Add and Remove previously saved preferences directly. Each edit and launch now requires a separate launcher credential, a fixed package and action, a live owner and a matching rule state. Conflicting controls are disabled. The shared 1.5-second retry gate uses elapsed time. The activity checks the synchronous preference commit result and restores the previous in-memory set on failure. KTX does not expose that result, so the style suggestion is suppressed only at this call.
+
+The `authenticatedRulesAndStaleResults` and `timeoutAndRetryUseMonotonicDeadlines` JVM cases reject denied, expired, overlapping and invalidated requests with no persisted change. Authorized additions and removals survived a reload of the host test store. The Rust bridge rejects a vault credential for a distinct launcher profile. This does not establish device SharedPreferences durability or Android lifecycle delivery. Direct launch remains possible on the same account.
+
+### 4. Ubuntu account scope, desktop responsiveness and migration
+
+The Applications page in `crates/desktop/src/main.rs` names the launcher, file vault and separate-account lab scope. Linux uses exactly one sample for UID 20001. Windows provides a read-only AppLocker preview. The launcher runs without a privileged service.
+
+**Linux policy.** Earlier evidence disagreed about root-started dispatch and an already unprivileged shell. `scripts/test-vm.sh` again demonstrated a read-only preview, refusal without consent, denial with exit 126, unaffected owner and separate copy, permission rollback and independent reversal after removal. [Minimal guest](docs/evidence/linux-vm.txt)
+
+**Full Ubuntu trial passed.** `python3 -u scripts/test-ubuntu.py` booted the signed Ubuntu 24.04.5 Server image with kernel 6.8.0-155-generic, a test systemd target, Ubuntu agetty, login and PAM. A device-unit timeout in an earlier attempt was resolved by ordering getty on the existing virtual console after fixture setup. The lab kept the same root-owned sample, device and inode 64768:85124, mode 0755 and named ACL entry for UID 20001 throughout the denial comparison.
+
+| Caller and condition | Observed result |
+|---|---|
+| Owner console login, UID 20000 | Sample exited 0 |
+| Root-started dispatcher switching to UID/GID 20001, with cleared groups and then the matching group | Sample exited 0 both times |
+| Same dispatch after removing only CAP_DAC_OVERRIDE before starting the dispatcher | Permission denied, exit 126 |
+| Already unprivileged shell and normal restricted console login, UID/GID 20001, group 20001, effective capabilities zero | Both denied, exit 126. The unrelated copy exited 0. The restricted user could not roll back policy. |
+| Policy tool removed, launcher absent | Reduced-capability and shell launches still denied. Independent ACL rollback matched the original ACL exactly. A fresh guest login then succeeded. |
+
+The comparison isolates the privilege difference. The dispatcher's starting mask changed from `000001ffffffffff` to `000001fffffffffd`. [util-linux 2.39.3](https://github.com/util-linux/util-linux/blob/v2.39.3/sys-utils/setpriv.c#L954-L1007) reactivates capabilities after switching UID. The [Linux capability definition](https://man7.org/linux/man-pages/man7/capabilities.7.html) explains the permission override. An ID printed after a successful exec cannot establish which privileges applied at the earlier permission check. The experiment covers the fixed sample and separate account only. [Full guest evidence](docs/evidence/ubuntu.txt)
+
+**Desktop work.** Vault submissions previously blocked the UI. `crates/desktop/src/worker.rs` now takes ownership of one request and returns a result through a single slot. `crates/locker/src/work.rs`, `storage.rs` and `vault.rs` track bytes across passes, check cancellation and time at frame boundaries, and reserve publication before rename. Lock hides private state and invalidates the return path. A job that has reserved publication can finish, so the UI asks the user to verify the result. The worker must drain before another request. Argon2 and an ongoing system call cannot be stopped midway. Native pickers and launcher verification remain synchronous. Focus and clock transitions are best effort. Actual suspend and OS session-lock delivery have no hardware validation.
+
+Run `scripts/check.sh`. The gated slow-job test resumed a late success after lock. As expected the handle was discarded, the original vault still opened and no new file remained. The storage test cancelled with a replacement already staged, verified unchanged bytes and cleanup, rejected an expired job and distinguished completed publication. Injected interruption and storage exhaustion also preserved the old vault. Both Xvfb flows then used a 1 GiB sparse input and waited for staging to begin. A real click on **Lock now** and a separate focus-window switch each left the file unchanged, removed staging and kept the badge locked.
+
+**Exposure response.** Ordinary password changes and recovery rotation retain the data key. The desktop now offers **Recovery → Migrate to new vault** after unlocking. It creates fresh data and recovery keys and a new v1 identity. Only ciphertext is staged. Before publication it unwraps both new slots, authenticates every record and compares the full plaintext stream digest and entry list. The original stays unchanged. Old independent backups remain accessible. No erasure or retroactive revocation is promised.
+
+The migration test verified the old file remained byte-identical, refused overwrite, rejected the old credentials on the new file, compared both data keys for independence and restored empty and multi-frame entries byte for byte. `python3 scripts/test-install.py --previous-package PATH_TO_PRIOR_TARBALL` also checked Linux portable removal, clean recovery, Linux JVM JNI and old-to-new plus new-to-old v1 recovery exports. All 250,000 sample bytes matched. [Portable evidence](docs/evidence/install.txt) · [Recovery drill](docs/RECOVERY.md)
 
 ## Glass interface validation
 
@@ -32,97 +89,36 @@ Each link opens an unedited 1280 × 880 capture of a live locker window over a s
 ### Observed behavior and limits
 
 - **PASS on four Linux sessions.** Sampled background RGB values over terminal color (69, 38, 92) were (55, 34, 73), (45, 31, 61), (36, 27, 47), (29, 26, 39) and (22, 23, 29) in slider order. Each matched alpha blending within three levels per channel. The tests also sampled the 20% endpoint before releasing the pointer, compared navigation and primary button pixels, turned Glass Mode off, reset it, restarted at 30% and verified restoration. [Test transcript](docs/evidence/glass.txt)
-- **PASS for opacity and input safety.** Password setup and one-time recovery-key display remained opaque. The terminal changed color behind the key display and became visible again on leaving the form. The stored preference stayed at 30%. Blank-area clicks did not reach the terminal. A positive outside click did reach it and interrupted authentication. Sensitive views were sampled in memory and excluded from the screenshot set. Rust tests check the opening, display and dismissal states of all twelve action variants.
+- **PASS for opacity and input safety.** Password setup and one-time recovery-key display remained opaque. The terminal changed color behind the key display and became visible again on leaving the form. The stored preference stayed at 30%. Blank-area clicks did not reach the terminal. A positive outside click did reach it and interrupted authentication. Sensitive views were sampled in memory and excluded from the screenshot set. Rust tests check the opening, display and dismissal states of all thirteen action variants.
 - **PASS for KWin X11 blur.** The correct capability indicator was the root window's KDE property. The native request on the locker was verified using xprop. In a region of visible terminal text, adjacent red-channel steps greater than 15 fell from 1,440 to zero. The text detail returned after disabling blur. The property disappeared during password setup and returned after dismissal. The test excludes small fluctuations from the compositor's grain.
 - **PASS for opaque fallback.** With plain Xvfb, every setting rendered (22, 23, 29). Stopping xcompmgr during a run also restored opacity. A process started without compositing needs a restart to obtain a new alpha-capable surface. The lab used software rendering. Mesa and the nested window managers reported missing GPU or unrelated desktop services. The KWin X11 session also logged a compositor cleanup warning after the tests.
 - **Unsupported in the tested sessions.** xcompmgr and Weston have no native KDE blur here. Nested KWin Wayland fell back to a software backend and did not offer the blur protocol. The Wayland blur implementation still needs an advertising compositor. No static wallpaper, simulated desktop capture or input passthrough is used by the app.
-- **Windows and Android.** Windows GNU x86-64 strict Clippy and release cross-build passed. DWM transparency, transient backdrop, Windows Hello and input behavior require an actual Windows desktop. The Android build, lint, three JVM tests, manifest, signature, native libraries and alignment checks passed. The APK requests neither INTERNET nor SYSTEM_ALERT_WINDOW. The new Compose visuals, keyboard, biometric prompt and lifecycle behavior have no device-level visual verification.
-- **Regression checks.** Both `scripts/test-ui.sh` and `scripts/test-ui.sh glass` passed the launcher cancel, wrong and correct password paths, vault list, byte-identical export, theme switching and marker scan. The minimum 415 × 490 view was inspected. [UI output](docs/evidence/xvfb.txt) · [Reproduction commands and platform sources](docs/PLATFORMS.md#window-effects-and-compositor-tests)
 
-This pass reran the application, build, portable reinstall and packaging checks. The privileged VM, Android emulator-native and CLI network trace results below are retained baseline evidence. No new enforcement or cryptographic changes were made.
+## Live platform checks and code review
 
-## Feature status
-
-| Area | Linux | Windows | Android |
-|---|---|---|---|
-| Glass interface | verified on X11 and Wayland, native blur verified on KWin X11 | cross-built, runtime untested | in-app theme built, UI untested |
-| Launcher | verified — GUI cancel, deny, allow and direct bypass | implemented but untested — x64 package | implemented but untested — personal package launcher |
-| Vault and offline recovery | verified — CLI, GUI subset and Rust tests | implemented but untested — shared Rust | partial — Rust bridge and Kotlin logic, see evidence |
-| Backup, restore and rotation | verified — Rust integration tests | implemented but untested | implemented but untested — private copy and SAF |
-| OS-enforced restriction | verified — fixed lab sample and one separate user only | partial — AppLocker preview source, enforcement blocked | unsupported in personal mode, managed build not implemented |
-| Platform authentication | not implemented — no PAM integration | implemented but untested — additional Hello check for launch only | implemented but untested — biometric Keystore password release for listing |
-| Timeouts and background | partial — session expiry tested, system events untested | implemented but untested | implemented but untested — per-action key lifetime and onStop |
-| History and privacy controls | verified — core opt-in and erase | implemented but untested | not implemented — history |
-| Two-of-three recovery | not implemented | not implemented | not implemented |
-| Packaging | verified — temporary portable install and removal | verified — cross build and archive only | verified — debug APK build, signature, ABI and manifest |
-
-**Boundaries.** Cancel means no launcher request. Each launch asks again. Closing or uninstalling the launcher removes that UI gate. Direct launch is always possible unless a separate OS restriction applies. Running processes, copies, secondary entry points, notifications and signed-in sessions stay available. A borrower on the same unlocked account can change preferences, delete files and bypass this launcher. The sample ACL survives tool removal until rollback or replacement of its inode. No other policy is installed.
-
-A vault is a separate file. Removing preferences or installing another launcher does not decrypt or reset it. Retained ciphertext opens only with matching credentials. Loss of all usable credentials means loss of access. Keep the old file and create a fresh one. Android uninstall can destroy private working copies and device keys. Reselect a surviving external backup. Originals and plaintext exports remain readable. [Recovery drill](docs/RECOVERY.md) and [rollback](docs/UNINSTALL.md) cover these cases.
-
-## Reproduction and outcomes
-
-From the repository root, source `. scripts/env.sh` if using the local tool cache. Run `scripts/check.sh` for formatting, strict Clippy, release workspace tests, production build and demo. Result **PASS**. Ten Rust tests passed, zero failed or ignored. Cases overlap acceptance IDs, so the rows below are not additive. The Android host suite has three JUnit cases. One Rust bridge case also passed as a native executable on the Android 35 x86-64 emulator. The Xvfb script uses actual window events. See [Rust output](docs/evidence/rust.txt).
-
-| ID | Reproduce and expect | Observed outcome |
+| Scope | Expected and observed | Remaining boundary |
 |---|---|---|
-| A1 | Run `cargo test --offline --release -p locker a1_` and `scripts/test-ui.sh`. Cancel and wrong password must not start the marker executable. Correct input must start it once. An expired vault handle must fail. | **PASS**. Three launcher outcomes matched, the expired handle could not list or rotate. Bounded delay also tested. [GUI](docs/evidence/xvfb.txt) |
-| A2 | Run `cargo test --offline --release -p locker a2_`, the GUI script, `python3 scripts/test-install.py` and `scripts/test-vm.sh`. Direct launch should bypass the per-account profile, including after restart and removal. A separately restricted guest should be denied. | **PASS** for those scopes. Real GUI marker launch and profile reload, direct true after removal, guest shell returned 126 without a UI. Owner and separate copy worked. Privileged invocation caveat below. [VM](docs/evidence/linux-vm.txt) |
-| A3 | Run `cargo test --offline --release -p locker a3_`, the GUI script and install test. Expect identical SHA-256 digests for empty, binary, Bengali-named and 300000-byte data. | **PASS** four hash comparisons and GUI export. Linux JVM JNI also read the same 250000-byte CLI fixture. **SKIP** shared file on a second OS. [Install](docs/evidence/install.txt) |
-| A4 | Run `cargo test --offline --release -p locker a4_`. Reject mutations to header, lengths, metadata, content and completion, swapped chunks, truncation, trailing bytes, unsafe names and symlinks. | **PASS**. Reopen and existing-handle export rejected corruption, no destination or staging file left after handled errors. Invalid recovery material also covered by A5. |
-| A5 | Run `cargo test --offline --release -p locker a5_`. Recover, replace both credentials, reject stale sessions and old credentials on the current file. Reopen the old backup with old credentials. | **PASS**. Missing credentials rejected and the independent restore verified. Share pairs **SKIP**, no share feature enabled. |
-| A6 | Run `python3 scripts/test-install.py` after workspace release build and packaging. Remove installed files and synthetic preferences, unpack fresh, refuse unrelated credentials, recover retained file. | **PASS** real extraction, portable removal and reinstall in a temporary Linux prefix. The A5 Rust case separately simulates preferences deletion only. No package-manager, Android or Windows removal claim. [Lifecycle](docs/evidence/install.txt) |
-| A7 | Run `cargo test --offline --release -p locker a7_`. Inject Interrupted and StorageFull after writing a replacement header and partial bytes during credential change. | **PASS** both injected failures retained identical old bytes, a usable old password and no stray staged file. **SKIP** real power loss, exhausted hardware and filesystem fault matrix. |
-| A8 | Run `strace -f -qq -e trace=network -e signal=none -o /tmp/rhk-network.trace target/release/rhk demo` in an isolated environment. Run the A3 test, UI script and `scripts/verify-apk.sh`. | **PASS** zero network syscall lines in the CLI trial, no synthetic secrets in sampled profile or vault, private Unix export permissions and expected directory count. APK has no INTERNET. No full GUI, provider or OS memory/log audit. [Trace](docs/evidence/offline.txt) · [APK](docs/evidence/apk.txt) |
-| A9 | Run `scripts/test-vm.sh` per [platform setup](docs/PLATFORMS.md). Preview unchanged, deny absent approval and guest changes, allow shell and unaffected copy, restore exact permissions, remove script and roll back independently. | **PASS** within the sample VM. The unprivileged shell, owner and control copy remained usable. Separate real OS login, emergency functions, Windows and managed Android trials **SKIP**. [Transcript](docs/evidence/linux-vm.txt) |
+| Linux host | `scripts/check.sh` passed formatting, strict release Clippy, 13 Rust tests, the release build and demo. `scripts/test-ui.sh` and its `glass` mode verified refusal, one authorized launch, vault listing, matching plaintext export and a theme round trip. [Rust](docs/evidence/rust.txt) · [Xvfb](docs/evidence/xvfb.txt) | Synthetic Xvfb sessions. No hardware suspend or screen-reader validation. |
+| Linux compositors | Run `scripts/test-glass.sh` once for each of `x11`, `wayland`, `kwin-x11`, `kwin` and `opaque`. Observed the pixels and focus behavior above. [Display transcript](docs/evidence/glass.txt) | Software-rendered sessions. Blur was verified only on KWin X11. |
+| Network | `strace -f -qq -e trace=network -e signal=none target/release/rhk demo` observed zero network system calls. The Android manifest requests neither INTERNET nor SYSTEM_ALERT_WINDOW. [Trace scope](docs/evidence/offline.txt) | External document providers can sync independently. The trace covers the CLI demo and child. |
+| Android host | Both Rust targets built. All 12 JVM tests passed, lint found no issues, and debug assembly succeeded. APK v2 signature, zip alignment, 16 KiB native segments, JNI export and native byte comparison all passed. [Build](docs/evidence/android.txt) · [APK](docs/evidence/apk.txt) | Build tools warned about metrics, SDK metadata and retaining unstripped libraries. No production signing. |
+| Android guest and hardware | One Rust target test passed in the API 35 guest in 584 seconds. Boot never completed. Android’s watchdog reported killing the system process after a 98-second main-thread stall. Two debug APK installation attempts failed, first in the guest storage service and then with the package service missing. Installed Compose navigation, Android preferences, document transfers, cancellation, uninstall and clean recovery remain unverified. [Runtime evidence](docs/evidence/emulator.txt) | Physical biometric enrollment, cancellation, invalidation and hardware security level remain untested. |
+| Windows | Strict desktop Clippy and both GNU x86-64 release binaries cross-built. [Build log](docs/evidence/rust.txt) | No Windows VM. Native launch, vault round trips, DWM effects and fallback, Hello cancellation and AppLocker preview skipped. |
 
-Android build commands are in [platforms](docs/PLATFORMS.md). The last offline Gradle unit test, lint and assemble invocation succeeded. The disposable AOSP emulator ran the native Rust test through ADB using `RHK_TEST_EMULATOR=emulator-5582 scripts/android-core-test.sh`. It did not report a completed boot in the trial window and the package service was unavailable at the probe. **SKIP** APK installation, Compose interaction, real SAF, on-device JNI calls from Kotlin and hardware trials. All three Kotlin tests passed. The lint report had no issues. Gradle warned about SDK metadata schema skew. Rust release libraries were already stripped. [Android evidence](docs/evidence/android.txt) separates host, emulator and hardware results.
+Review covered the Rust vault and publication paths, launcher gate, desktop job lifetime, Android worker, picker, rules, JNI, UI effects, lab scripts and archive contents. The following limits still matter.
 
-## Packages and short demo
+- A provider can finish an admitted write after lock. Handled failures clean private staging. A hard crash or failed deletion can leave private plaintext. Managed strings, graphics buffers, keyboard history, clipboard and swap cannot be guaranteed erased.
+- The v1 format authenticates records and completion. It cannot stop deletion or replay of an entire earlier valid vault. Private local directories and trusted file providers are required. Malicious directory replacement races remain outside the model. See [format](docs/VAULT-FORMAT.md), [architecture](docs/ARCHITECTURE.md) and [threat model](docs/THREAT-MODEL.md).
+- The Linux ACL experiment is restricted to one test path and account. There is no general application interception or uninstall prevention. No managed Android enforcement, multi-share recovery, independent security audit or production-readiness claim is included.
 
-In the working tree run `./target/release/rhk demo`. For a fresh build run `./scripts/demo.sh` after prefetch. The temporary demo authenticates a harmless program, imports a binary sample, drops its password and vault handle, recovers and compares bytes. The [README](README.md) provides a five-minute interactive walkthrough.
+## Reproduce the handoff
 
-Run `(cd dist && sha256sum -c SHA256SUMS)`. Both desktop archives contain binaries byte-identical to their final release builds plus the Lato font license and available crate notices. The APK matches the checked Gradle output. The Linux portable install, removal, reinstall and recovery trial passed again. These are local review builds. SHA-256 checks file integrity. It cannot establish publisher identity.
+From the project root use `python3 scripts/source.py`, `scripts/smoke-source.sh`, `python3 scripts/review.py` and `python3 scripts/verify-handoff.py`. The final checker reads each archive again, checks CRCs, names, source modes, report revision, relative document links, shared bytes and all 20 opacity samples. It writes two adjacent SHA-256 files. Run `sha256sum -c RED-HARD-KISS-LOCKER-*.zip.sha256` with the ZIPs beside them. The review ZIP contains documentation and sanitized evidence only. The [separate package hashes](docs/evidence/checksums.txt) refer to local application builds, excluded from both ZIPs. [Continuation plan](PLAN.md)
 
-| Output in dist | Signing and use |
-|---|---|
-| RED-HARD-KISS-LOCKER-linux-x86_64.tar.gz | Unsigned. Extract to a new private directory and run ./red-hard-kiss-locker or ./rhk demo. |
-| RED-HARD-KISS-LOCKER-windows-x86_64.zip | Unsigned. Extract in a Windows VM and run rhk.exe demo or red-hard-kiss-locker.exe. |
-| RED-HARD-KISS-LOCKER-android-debug.apk | Android debug signature v2 verified, debuggable. Install only on a disposable API 30+ ARM64 or x86-64 emulator using adb with its explicit serial. |
+## Most important unresolved issue
 
+The highest-priority gap is end-to-end Android recovery after interruption or uninstall. Host tests exercise the cancellation protocol and the file format. Only a fully booted device with a real document provider can establish the complete lifecycle. Use disposable data and keep the last verified encrypted backup outside the app.
 
-```text
-a5174c33a2b412ddc8944eaf5218611ca643f0461258424323747c3643e4dba2  RED-HARD-KISS-LOCKER-android-debug.apk
-1249d66f6ce230a833beb28f189b7709d179491ef48c01d3649159252b2c7297  RED-HARD-KISS-LOCKER-linux-x86_64.tar.gz
-dc844da0f025bb4dc20409b273d32faaff7023454dfbc1c2863c8b617e333fa6  RED-HARD-KISS-LOCKER-windows-x86_64.zip
-```
+## Short offline demo
 
-## Self-review and security findings
-
-Reviewed the source and build inputs, password and recovery data flow, file format and path handling, settings, policy scope, Kotlin lifecycle, artifacts, launcher arguments and user-facing claims. Ran Git whitespace checks and inspected actual Xvfb screenshots. The distinction between a credential gate, executable access and file confidentiality is intentional.
-
-| Priority | Finding and action |
-|---|---|
-| Medium | Appearance persistence now refuses unrelated, malformed, oversized and symlinked files. The review also caught a text collision with the onboarding seal and incorrect KWin capability detection. A bounded text area and the root-property probe fixed these issues. Only visual preferences are persisted. A user-controlled, trusted config directory is still required. |
-| Medium | The transparency setting provides no screen-capture protection. The display code does not authorize operations or weaken focus locking. An unrelated application or desktop notification may still be visible through an idle window. Use opaque mode for shared screens. |
-| High | Replacing credentials does not revoke a data key available through an older slot. Documented on screen and in recovery instructions. Migrate to a fresh vault following suspected compromise. No rollback protection. |
-| High | The first VM test launched via a root-started setpriv dispatcher and returned success despite the ACL. Direct exec from an already unprivileged guest shell returned permission denied. The harness now starts that shell first and verifies exit 126, owner access, another copy and rollback. The privileged result remains unexplained. Do not extend enforcement beyond the fixture. |
-| High | Debuggable Android and unsigned desktop packages are unsuitable for sensitive deployment. AppLocker simulation has no enforcement path. A managed Android controller and direct interception in personal mode are absent. No privileged changes were made to the host. |
-| Medium | Review found a stale-file race around Unix writer locks, an initially redirected CLI recovery display, and export staging before full re-verification. Added an after-lock generation check, terminal-only prompt, full preflight and fresh authentication during export. Added Windows namespace/reparse checks. Trusted owner-controlled parent directories remain a requirement. Path checks cannot defeat concurrent hostile directory swaps. |
-| Medium | Untrusted sizes, cost and frame reordering are checked. Current code rewrites the entire vault on import and credential change. Large operations can stall or time out. Hard crashes may leave private temporary plaintext. No secure deletion, power-loss guarantee or resistant storage against an administrator. |
-| Medium | Focus loss and clock changes are incomplete substitutes for native session and power events. Pending operations can finish after Android backgrounding. Zeroization is best effort. Android and GUI strings, clipboard, rendering buffers and swap may retain data. Key material is never intentionally placed in settings or diagnostic logs. |
-| Medium | Android provider output may be incomplete after provider failure. The app first verifies private staging, then compares the provider copy. Added backup exclusions, per-vault Keystore aliases, password verification before enrollment and explicit 16 KiB linker alignment. Use trusted local providers and keep an independent copy. |
-| Low | No direct native Windows, physical biometric, screen reader or full suspend testing. SDK and UI dependency upgrades, CI execution, independent dependency advisory review and independent cryptography review are outstanding. |
-
-Two-of-three recovery was deferred. The [vsss-rs documentation](https://docs.rs/vsss-rs/latest/vsss_rs/) describes available schemes, but review provenance and safe set binding for this integration were not established. Only the tested high-entropy recovery-key path is offered. No PAM stack changes were appropriate for an independent offline vault or bypassable user launcher.
-
-## Remaining work, in order
-
-1. Reproduce the privileged Linux launch discrepancy on a complete disposable Ubuntu installation. Validate separate logins, session events and policy rollback before considering any general enforcement.
-2. Run full Android install, SAF round trip, actual uninstall, clean restore and BiometricPrompt failure tests with a hardware-accelerated disposable emulator and supported hardware. Test cancellation, device rotation, full storage and invalidated enrollment.
-3. Test Windows files, rename behavior, Windows Hello and the preview under a patched Windows VM. Only after baseline and rollback validation should an administrator consider a controlled audit trial. Keep managed Android separate from personal mode.
-4. Strengthen directory-handle confinement and interruption testing, move long desktop operations off the UI thread, review accessibility, data-key replacement and threshold recovery, and obtain an independent security review before release.
-
-### Continuation prompt
-
-> Continue RED-HARD-KISS-LOCKER from PLAN.md and CODEX_REPORT.md. Read the master brief and local docs. Preserve the v1 recovery path. Start by reproducing the guest-shell and root-dispatcher ACL results on disposable Ubuntu. Run scripts/check.sh and the isolated UI, VM and portable-install checks. Use a disposable accelerated Android 35+ emulator for the APK, SAF, recovery, background and uninstall trials. Use a Windows VM for native validation. Leave real devices, logins and policy untouched. Do not deploy or enable enforcement without proven rollback and explicit approval. Update sanitized evidence, package hashes, PLAN.md and the review ZIP. Mark every unavailable trial as skipped.
+With a prepared Cargo cache, run `./scripts/demo.sh` on Linux. The temporary demo checks a cancelled launch, an authorized harmless executable and a byte-identical recovery export. To inspect the UI, run `./target/release/red-hard-kiss-locker`, open the half-shaded circle beside **Lock now**, drag the slider and reset to 85%. Open a credential form to see the background become opaque. Use only disposable data for the [migration drill](docs/RECOVERY.md).

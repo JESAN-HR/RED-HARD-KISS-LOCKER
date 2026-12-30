@@ -1,0 +1,130 @@
+python3 -u scripts/test-ubuntu.py
+Signed Ubuntu Server 24.04 cloud image, amd64, SHA-256 prefix 8b30889c4dd7210e
+gpgv verified Ubuntu UEC image signature and the image matched the signed digest.
+QEMU TCG virtual serial console. Temporary copy of the Ubuntu root filesystem, standard Ubuntu kernel and initrd.
+A test-only systemd target orders Ubuntu agetty after account setup on ttyS0.
+No UI, network adapter or host disk mounts. Ordinary guest PAM password checks.
+Only nonsecret console results follow. The labels name synthetic users. Login inputs are omitted.
+
+PASS guest fixture prepared, no host mounts or network
+Console login labowner
+Serial login prompt received
+Password challenge received
+Authenticated shell received
+Guest command grep PRETTY_NAME /etc/os-release; uname -r; setpriv --version; id; grep -E '^(Uid|Gid|Groups|CapEff|CapBnd):' /proc/self/status; stat -c '%d:%i %u:%g %a' /opt/rhk-demo/sample
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+6.8.0-155-generic
+setpriv from util-linux 2.39.3
+uid=20000(labowner) gid=20000(labowner) groups=20000(labowner)
+Uid:	20000	20000	20000	20000
+Gid:	20000	20000	20000	20000
+Groups:	20000
+CapEff:	0000000000000000
+CapBnd:	000001ffffffffff
+64768:85124 0:0 755 exit 0
+Guest command sudo /opt/lab/policy preview
+OS restriction preview: deny read/write/execute on /opt/rhk-demo/sample to rhkguest (20001).
+Other copies and existing processes remain usable. Roll back before removing the account. exit 0
+Guest command getfacl -cn /opt/rhk-demo/sample
+getfacl: Removing leading '/' from absolute path names
+user::rwx
+group::r-x
+other::r-x exit 0
+Guest command sudo /opt/lab/policy apply --owner-approved
+OS restriction preview: deny read/write/execute on /opt/rhk-demo/sample to rhkguest (20001).
+Other copies and existing processes remain usable. Roll back before removing the account.
+getfacl: Removing leading '/' from absolute path names
+getfacl: Removing leading '/' from absolute path names
+apply verified exit 0
+Guest command getfacl -cn /opt/rhk-demo/sample
+getfacl: Removing leading '/' from absolute path names
+user::rwx
+user:20001:---
+group::r-x
+mask::r-x
+other::r-x exit 0
+Guest command /opt/rhk-demo/sample
+ exit 0
+Guest command sudo grep -E '^(CapEff|CapBnd):' /proc/self/status
+CapEff:	000001ffffffffff
+CapBnd:	000001ffffffffff exit 0
+Guest command sudo setpriv --bounding-set=-dac_override grep -E '^(CapEff|CapBnd):' /proc/self/status
+CapEff:	000001fffffffffd
+CapBnd:	000001fffffffffd exit 0
+Guest command sudo setpriv --reuid=20001 --regid=20001 --clear-groups /opt/rhk-demo/sample
+ exit 0
+Guest command sudo setpriv --reuid=20001 --regid=20001 --groups=20001 /opt/rhk-demo/sample
+ exit 0
+Observed privileged dispatcher exit codes 0 0
+Guest command sudo setpriv --bounding-set=-dac_override setpriv --reuid=20001 --regid=20001 --groups=20001 /opt/rhk-demo/sample
+setpriv: failed to execute /opt/rhk-demo/sample: Permission denied exit 126
+Guest command sudo setpriv --reuid=20001 --regid=20001 --groups=20001 sh -c "id; grep -E '^(Uid|Gid|Groups|CapEff|CapBnd):' /proc/self/status; stat -c '%d:%i %u:%g %a' /opt/rhk-demo/sample"
+uid=20001(rhkguest) gid=20001(rhkguest) groups=20001(rhkguest)
+Uid:	20001	20001	20001	20001
+Gid:	20001	20001	20001	20001
+Groups:	20001
+CapEff:	0000000000000000
+CapBnd:	000001ffffffffff
+64768:85124 0:0 755 exit 0
+Guest command sudo setpriv --reuid=20001 --regid=20001 --groups=20001 sh -c 'exec /opt/rhk-demo/sample'
+sh: 1: exec: /opt/rhk-demo/sample: Permission denied exit 126
+Guest command getfacl -cn /opt/rhk-demo/sample
+getfacl: Removing leading '/' from absolute path names
+user::rwx
+user:20001:---
+group::r-x
+mask::r-x
+other::r-x exit 0
+Console login rhkguest
+Serial login prompt received
+Password challenge received
+Authenticated shell received
+Guest command id; grep -E '^(Uid|Gid|Groups|CapEff|CapBnd):' /proc/self/status; stat -c '%d:%i %u:%g %a' /opt/rhk-demo/sample
+uid=20001(rhkguest) gid=20001(rhkguest) groups=20001(rhkguest)
+Uid:	20001	20001	20001	20001
+Gid:	20001	20001	20001	20001
+Groups:	20001
+CapEff:	0000000000000000
+CapBnd:	000001ffffffffff
+64768:85124 0:0 755 exit 0
+Guest command /opt/rhk-demo/sample
+-bash: /opt/rhk-demo/sample: Permission denied exit 126
+Guest command /usr/bin/true
+ exit 0
+Guest command /opt/lab/policy rollback --owner-approved
+OS restriction preview: deny read/write/execute on /opt/rhk-demo/sample to rhkguest (20001).
+Other copies and existing processes remain usable. Roll back before removing the account. exit 3
+Console login labowner
+Serial login prompt received
+Password challenge received
+Authenticated shell received
+Guest command sudo rm /opt/lab/policy && test ! -e /opt/lab/policy
+ exit 0
+Guest command sudo setpriv --bounding-set=-dac_override setpriv --reuid=20001 --regid=20001 --groups=20001 /opt/rhk-demo/sample
+setpriv: failed to execute /opt/rhk-demo/sample: Permission denied exit 126
+Guest command sudo setpriv --reuid=20001 --regid=20001 --groups=20001 sh -c 'exec /opt/rhk-demo/sample'
+sh: 1: exec: /opt/rhk-demo/sample: Permission denied exit 126
+Guest command sudo setfacl -b /opt/rhk-demo/sample
+ exit 0
+Guest command getfacl -cn /opt/rhk-demo/sample
+getfacl: Removing leading '/' from absolute path names
+user::rwx
+group::r-x
+other::r-x exit 0
+Guest command sudo setpriv --bounding-set=-dac_override setpriv --reuid=20001 --regid=20001 --groups=20001 /opt/rhk-demo/sample
+ exit 0
+Console login rhkguest
+Serial login prompt received
+Password challenge received
+Authenticated shell received
+Guest command id; grep -E '^(Uid|Gid|Groups|CapEff|CapBnd):' /proc/self/status; stat -c '%d:%i %u:%g %a' /opt/rhk-demo/sample
+uid=20001(rhkguest) gid=20001(rhkguest) groups=20001(rhkguest)
+Uid:	20001	20001	20001	20001
+Gid:	20001	20001	20001	20001
+Groups:	20001
+CapEff:	0000000000000000
+CapBnd:	000001ffffffffff
+64768:85124 0:0 755 exit 0
+Guest command /opt/rhk-demo/sample
+ exit 0
+PASS guest and owner console logins, capability-restricted and shell denial, removal and independent rollback

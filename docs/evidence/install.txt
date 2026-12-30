@@ -1,3 +1,4 @@
 PASS removed both portable binaries and settings, retained ciphertext unchanged, direct launch still works
 PASS fresh portable install, unrelated password rejected, recovery export identical (250000 bytes)
+PASS prior and current Linux packages read each other's v1 vaults, recovery exports identical
 PASS Linux JVM JNI consumed CLI vault and exported an identical file
