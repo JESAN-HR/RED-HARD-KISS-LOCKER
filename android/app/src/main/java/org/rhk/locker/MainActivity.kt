@@ -12,6 +12,7 @@ import android.provider.OpenableColumns
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.selection.toggleable
@@ -71,10 +72,16 @@ class MainActivity : ComponentActivity() {
     private val warning get() = File(noBackupFilesDir, "unverified-output")
     private var incomplete by mutableStateOf(false)
     private var showApps by mutableStateOf(false)
-    private val available by lazy {
+    private var launcherOpen by mutableStateOf(false)
+    private fun installedApps(): Map<String,String> =
         packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
-            .map { it.activityInfo.packageName }.filter { it != packageName }.distinct().sorted()
-    }
+            .filter { it.activityInfo.packageName != packageName }
+            .associate { item ->
+                val pkg = item.activityInfo.packageName
+                val label = runCatching { item.loadLabel(packageManager).toString() }.getOrDefault(pkg)
+                pkg to label.filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }
+                    .trim().take(80).ifBlank { pkg }
+            }
     private val directory get() = File(noBackupFilesDir,current)
     private val enrolled get() = File(directory,"wrapped")
 
@@ -129,6 +136,8 @@ class MainActivity : ComponentActivity() {
     }
     private fun lock(keepPicker: Boolean = false) {
         owner.invalidate()
+        launcherOpen = false
+        showApps = false
         reviewedChange=null
         busy = false
         bio.cancel()
@@ -200,7 +209,12 @@ class MainActivity : ComponentActivity() {
             notice="Please wait or select the document again."
             return
         }
-        if ((cmd=="create" || cmd=="setup") && !validPass(pass,confirm) ||
+        if (cmd=="setup" && !validLauncherPin(pass,confirm)) {
+            supplied?.fill(0)
+            notice="Use at least 4 characters for your KISS PIN and confirm it."
+            return
+        }
+        if (cmd=="create" && !validPass(pass,confirm) ||
             cmd=="password" && !validPass(newPass,confirm) ||
             (cmd=="create" || cmd=="rotate") && (reading || issued?.ready(cmd) != true)) {
             supplied?.fill(0)
@@ -210,7 +224,7 @@ class MainActivity : ComponentActivity() {
         val request = Request(current, cmd, document, rule, useKey && supplied == null)
         val folder = when(cmd) {
             "create","restore" -> File(noBackupFilesDir,UUID.randomUUID().toString())
-            "setup","authorize","issue" -> noBackupFilesDir
+            "setup","unlock","authorize","issue" -> noBackupFilesDir
             else -> directory
         }
         val input=supplied ?: pass.toByteArray()
@@ -306,7 +320,10 @@ class MainActivity : ComponentActivity() {
                                     notice="Launch requested."
                                 })
                         }.onFailure { notice="Application unavailable or rule changed. Authenticate again." }
-                        "setup" -> notice="Launcher ready."
+                        "setup","unlock" -> {
+                            launcherOpen=response=="OK"
+                            notice=if (launcherOpen) "Shortcuts unlocked." else "Check your KISS PIN."
+                        }
                         "password","rotate" -> {
                             if (cmd=="password") runCatching { bio.forget() }
                             notice="Credential changed. Verify & list before the next change. Old backups keep old credentials."
@@ -369,22 +386,34 @@ class MainActivity : ComponentActivity() {
         Entry(if(useKey) "Recovery key" else "Vault passphrase",pass){pass=it}
     }
     @Composable private fun Actions() {
-        Text("Launcher lock",style=MaterialTheme.typography.titleLarge)
-        Text("Authenticate for each edit or launch. Direct launches bypass this launcher. Removing it removes this gate. Existing sessions and notifications stay accessible.")
-        Entry("Separate launcher passphrase",pass){pass=it}
+        Text("KISS shortcuts",style=MaterialTheme.typography.titleLarge)
+        Text("Your PIN protects shortcuts inside KISS. Apps still open from Android, notifications and other launchers.")
+        Entry("KISS PIN",pass){pass=it}
         if(!File(noBackupFilesDir,"launcher.json").exists()){
-            Entry("Confirm launcher passphrase",confirm){confirm=it}
-            Act("Set up launcher"){runAction("setup")}
+            Text("Use at least 4 characters. A longer, unique PIN is safer.")
+            Entry("Confirm KISS PIN",confirm){confirm=it}
+            Act("Set up shortcuts"){runAction("setup")}
+        } else if (!launcherOpen) {
+            Act("Unlock shortcuts",pass.isNotEmpty()){runAction("unlock")}
         } else {
-            Act(if(showApps)"Show rules" else "Select applications"){showApps=!showApps}
-            for (pkg in if(showApps) available else rules.sorted()) {
-                Text(pkg)
+            Text("Enter your PIN again for each launch or change.")
+            val apps = remember(showApps) { installedApps() }
+            var query by remember(showApps) { mutableStateOf("") }
+            Act(if(showApps)"My shortcuts" else "Select applications"){showApps=!showApps}
+            if(showApps) OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth(),
+                enabled=!busy, singleLine=true,label={Text("Search by app name or package")})
+            val matches = matchingApps(apps,if(showApps) apps.keys else rules,query)
+            if(matches.isEmpty()) Text(if(showApps)"No matching applications." else "Select an application to add your first shortcut.")
+            for (pkg in matches) {
+                HorizontalDivider()
+                Text(apps[pkg] ?: "Unavailable",style=MaterialTheme.typography.titleMedium)
+                Text(pkg,style=MaterialTheme.typography.bodySmall)
                 Row {
                     if(pkg in rules) Act("Launch"){runAction("authorize",RuleRequest(pkg,Rule.LAUNCH))}
                     val edit = if (pkg in rules) Rule.REMOVE else Rule.ADD
                     TextButton(enabled=!busy && !authenticating,onClick={
                         runAction("authorize",RuleRequest(pkg,edit))
-                    }){Text(if(edit==Rule.REMOVE)"Remove" else "Add launcher lock")}
+                    }){Text(if(edit==Rule.REMOVE)"Remove" else "Add shortcut")}
                 }
             }
         }
@@ -446,6 +475,18 @@ class MainActivity : ComponentActivity() {
         TextButton(onClick={reading=true},enabled=!busy) { Text("Security & Disclaimer") }
         Row { Switch(dark,{dark=it; prefs.edit { putBoolean("dark",dark) }});Text("Dark theme") }
         Text("Locks after two minutes or on backgrounding. Only use local document providers. Cloud providers can sync files independently.")
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                Text("PROJECT AUTHOR",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
+                Text("MD. Habibur Rahman Jesan",style=MaterialTheme.typography.titleMedium)
+                Text("Computer science undergraduate · Aspiring AI/ML researcher",style=MaterialTheme.typography.bodyMedium)
+                TextButton(enabled=!sensitive,onClick={
+                    lock()
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW,"https://jesan-hr.github.io/PORTFOLIO/".toUri())) }
+                        .onFailure { notice="No browser available. Visit jesan-hr.github.io/PORTFOLIO/" }
+                }) { Text("Open portfolio in browser") }
+            }
+        }
         if(current.isNotEmpty()) {
             Text("Optional biometric access to the file list. Only enroll your own biometrics. No shared PIN fallback. Keep your password.")
             Entry("Current vault password to protect",pass){pass=it}

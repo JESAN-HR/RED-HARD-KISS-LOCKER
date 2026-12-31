@@ -40,7 +40,7 @@ def links():
                 require(url[len(DOWNLOAD):] in ASSETS,"Unapproved download "+url)
                 found.add(url[len(DOWNLOAD):])
                 continue
-            if url==RELEASE:
+            if url in (RELEASE,"https://jesan-hr.github.io/PORTFOLIO/"):
                 continue
             path,_,anchor=url.partition('#')
             if path.startswith(BLOB):

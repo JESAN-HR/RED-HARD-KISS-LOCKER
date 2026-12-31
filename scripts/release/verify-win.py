@@ -1,8 +1,9 @@
 from pathlib import Path
 import pefile,hashlib,sys,zipfile,zlib,struct,re,subprocess
-a=Path('.tools/public-alpha')
+import os
+a=Path(os.environ.get('RHK_RELEASE_WORK','.tools/public-alpha'))
 n='RED-HARD-KISS-LOCKER'
-out=Path('dist/github-alpha/private')/'WINDOWS'
+out=Path(os.environ.get('RHK_STAGE_DIR','dist/github-alpha'))/'private'/'WINDOWS'
 exe=out/(n+'-PORTABLE.exe')
 setup=out/(n+'-SETUP.exe')
 zipf=out/(n+'-windows-x86_64.zip')
@@ -18,6 +19,8 @@ with zipfile.ZipFile(zipf) as z:
  assert z.read(n+'/'+exe.name)==exe.read_bytes()
  print('PASS portable ZIP CRC, 8 members, 7 common setup payload files identical')
 assert (a/'win/red-hard-kiss-locker.exe').read_bytes()==exe.read_bytes()
+assert b'https://jesan-hr.github.io/PORTFOLIO/' in exe.read_bytes()
+assert 'BadCmd=' not in (a/'setup-list.txt').read_text()
 ico=(a/'red-hard-kiss-locker.ico').read_bytes()
 def ih(data):return hashlib.sha256(data).hexdigest()
 original=set()
@@ -39,6 +42,7 @@ for f in (exe,unpacked/'rhk.exe',setup):
   bits.add(ih(pe.get_data(e.OffsetToData,e.Size)))
  assert bits==original
  data=next(s.entries for item in pe.FileInfo for e in item if e.Key==b'StringFileInfo' for s in e.StringTable)
+ assert data[b'CompanyName']==b'MD. Habibur Rahman Jesan'
  assert data[b'FileVersion']==data[b'ProductVersion']==b'0.1.0-alpha'
  assert data[b'OriginalFilename'].decode()==f.name
  print('PASS',f.name,'PE x64, version, 7 project icons, unsigned, system imports',len(imports))

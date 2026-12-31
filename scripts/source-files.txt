@@ -85,10 +85,12 @@ docs/UNINSTALL.md
 docs/VAULT-FORMAT.md
 docs/badges/alpha.svg
 docs/badges/license.svg
+docs/badges/masthead.svg
 docs/badges/targets.svg
 docs/evidence/alpha.txt
 docs/evidence/android.txt
 docs/evidence/apk.txt
+docs/evidence/author.png
 docs/evidence/brave-system-lock.png
 docs/evidence/checksums.txt
 docs/evidence/dark.png

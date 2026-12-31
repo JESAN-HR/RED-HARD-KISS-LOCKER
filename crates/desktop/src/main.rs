@@ -810,6 +810,20 @@ impl Desktop {
         } else {
             ui.label("Set up the launcher to enable history.");
         }
+        card(ui, |ui| {
+            ui.colored_label(accent(ui), RichText::new("PROJECT AUTHOR").strong().small());
+            ui.label(heading("MD. Habibur Rahman Jesan", 20.));
+            ui.colored_label(
+                muted(ui),
+                "Computer science undergraduate · Aspiring AI/ML researcher",
+            );
+            ui.add_space(6.);
+            if ui.button("Open portfolio in browser").clicked() {
+                self.lock();
+                ui.ctx()
+                    .open_url(OpenUrl::new_tab("https://jesan-hr.github.io/PORTFOLIO/"));
+            }
+        });
     }
 }
 fn secret(ui: &mut Ui, label: &str, value: &mut String) -> Response {

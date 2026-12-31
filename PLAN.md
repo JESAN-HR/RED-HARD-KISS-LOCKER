@@ -2,6 +2,17 @@
 
 **30 December 2026 · Offline alpha.** Continue from the existing Rust workspace and Kotlin app. Preserve GPL-3.0-only licensing, the v1 file format, recovery compatibility, launcher separation and the live glass interface. Use synthetic data and disposable guests. Do not apply OS policies on the host.
 
+## First public alpha candidate · kiss 0.5 · 31 December 2026
+
+- [x] Preserve the v1 vault, desktop glass and Linux guard. Add a local Settings author card, external portfolio action and a matching README masthead. Test the browser handoff with an isolated recorder.
+- [x] Require Android shortcut list unlock and fresh per-action authorization. Add label and package search. Separate launcher and vault credential validation.
+- [x] Inspect NSIS variants and remove the optional Finish page associated with the 7-Zip diagnostic. Validate Windows resource identity, portable ZIP and installer payload parity.
+- [x] Rebuild and exercise Linux packages in disposable environments, including v1 interoperability with kiss 0.4 and the host JVM bridge.
+- [x] Check 17 tests and lint per Android build, both ABIs, 16 KiB alignment, signatures and permissions. Verify the isolated Linux kernel test, release links, source and review ZIPs.
+- [x] Rebuild the Android debug APK offline from extracted source. Reject missing or substituted Gradle wrappers. Use `dist/kiss-0.5/private/reviewed-inputs.json` and the public SHA256SUMS to check the sealed local commit before any release.
+- [ ] Before including Setup, exercise Windows 10/11 install, PIN launch, uninstall and sentinel retention. Before including an Android APK, verify approved signing and installed device behavior. No credentials in source.
+- [ ] Require explicit owner approval before any remote change. No tag, upload, draft or publication as part of local preparation.
+
 ## Local Linux preview · kiss 0.4 · 31 December 2026
 
 - [x] Replace the browser-specific service with [selection-based execution controls](docs/APP-LOCKS.md). Show the per-app kernel watch state. Preserve authenticated shortcuts and vault compatibility.

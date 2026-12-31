@@ -56,6 +56,11 @@ with tempfile.TemporaryDirectory() as tmp:
         os.environ[key]=tmp
     for key in ('DBUS_SESSION_BUS_ADDRESS','WAYLAND_DISPLAY','WAYLAND_SOCKET'):
         os.environ.pop(key,None)
+    # Exercise the explicit portfolio handoff without starting a real browser.
+    browser=root/'browser'
+    browser.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/requested-url"\n')
+    browser.chmod(0o700)
+    os.environ['BROWSER']=str(browser)
     apps=root/'applications'
     apps.mkdir()
     for name in ['Calculator','Files','Music','Notes','Text Editor','Web Browser']:
@@ -142,6 +147,20 @@ with tempfile.TemporaryDirectory() as tmp:
         print('PASS Settings PIN change, old PIN denied, rules and reset verifier preserved',flush=True)
         click(867,54)
         wait_until(lambda:pixel(32,183)==ink)
+        click(345,283)
+        write(replacement)
+        x('key','Return')
+        wait_until(lambda:pixel(32,183)==red)
+        click(82,333)
+        x('mousemove',540,490)
+        x('click','--repeat','10','5')
+        time.sleep(.8)
+        assert not (root/'requested-url').exists()
+        click(379,590)
+        wait_until(lambda:(root/'requested-url').is_file())
+        assert (root/'requested-url').read_text().splitlines()==['https://jesan-hr.github.io/PORTFOLIO/']
+        wait_until(lambda:pixel(32,183)==ink)
+        print('PASS Settings locks and requests only the portfolio URL on click',flush=True)
         click(398,383)
         click(341,302)
         write('wrong reset code')

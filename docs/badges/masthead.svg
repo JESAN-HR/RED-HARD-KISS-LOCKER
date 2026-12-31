@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="name desc">
+  <title id="name">RED-HARD-KISS-LOCKER</title>
+  <desc id="desc">A crimson padlock surrounded by fine concentric lines. Offline app controls and an encrypted file vault.</desc>
+  <defs>
+    <radialGradient id="light" cx="84%" cy="53%" r="60%">
+      <stop stop-color="#771b37"/>
+      <stop offset=".36" stop-color="#351624"/>
+      <stop offset="1" stop-color="#131419"/>
+    </radialGradient>
+    <linearGradient id="red" x2="0" y2="1">
+      <stop stop-color="#ff516a"/><stop offset="1" stop-color="#ac0b34"/>
+    </linearGradient>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1" fill="#ff9ca7" opacity=".19"/>
+    </pattern>
+    <clipPath id="edge"><rect width="1200" height="320" rx="22"/></clipPath>
+    <g id="rings" fill="none" stroke="#ff6680" stroke-width="1.2">
+      <ellipse rx="107" ry="114"/><ellipse rx="114" ry="125" transform="rotate(9)"/>
+      <ellipse rx="121" ry="136" transform="rotate(18)"/><ellipse rx="128" ry="147" transform="rotate(27)"/>
+      <ellipse rx="135" ry="158" transform="rotate(36)"/><ellipse rx="142" ry="169" transform="rotate(45)"/>
+      <ellipse rx="149" ry="180" transform="rotate(54)"/><ellipse rx="156" ry="191" transform="rotate(63)"/>
+      <ellipse rx="163" ry="202" transform="rotate(72)"/><ellipse rx="170" ry="213" transform="rotate(81)"/>
+      <ellipse rx="177" ry="224" transform="rotate(90)"/>
+    </g>
+  </defs>
+  <g clip-path="url(#edge)">
+    <rect width="1200" height="320" fill="url(#light)"/>
+    <rect x="780" width="420" height="320" fill="url(#dots)"/>
+    <g transform="translate(996 160)">
+      <use xlink:href="#rings" opacity=".45"/>
+      <use xlink:href="#rings" transform="rotate(60) scale(1.25)" opacity=".25"/>
+      <circle r="94" fill="#19151e" stroke="#d44060" stroke-width="1.5"/>
+      <circle r="85" fill="none" stroke="#ff8397" stroke-width="2" stroke-dasharray="1 7" opacity=".5"/>
+      <g transform="translate(-72 -72) scale(3)">
+        <path d="M13 23V16a11 11 0 0 1 22 0v7" fill="none" stroke="#ff647d" stroke-width="4"/>
+        <path d="M10 19H38Q42 19 42 23V40Q42 44 38 44H10Q6 44 6 40V23Q6 19 10 19" fill="url(#red)"/>
+        <path d="M22 33a4 4 0 1 1 4 0v5h-4Z" fill="#fffdf9"/>
+      </g>
+    </g>
+    <path d="M60 71h44" stroke="#ff4165" stroke-width="5"/>
+    <text x="120" y="77" fill="#ffa1b3" font-family="monospace" font-weight="bold" font-size="18" letter-spacing="3">FIRST ALPHA  /  0.1.0</text>
+    <text x="56" y="169" fill="#fffafa" font-family="DejaVu Sans, sans-serif" font-size="51" letter-spacing="-2" font-weight="bold">RED-HARD-<tspan fill="#ff4566">KISS</tspan>-LOCKER</text>
+    <text x="60" y="222" fill="#e1dce3" font-family="DejaVu Sans, sans-serif" font-size="25">Offline app controls and an encrypted file vault.</text>
+    <text x="60" y="276" fill="#aba5af" font-family="monospace" font-size="16" letter-spacing="3">LINUX  /  WINDOWS  /  ANDROID</text>
+  </g>
+</svg>

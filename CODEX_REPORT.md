@@ -1,4 +1,45 @@
-# RED-HARD-KISS-LOCKER · kiss 0.4 Linux DEB
+# RED-HARD-KISS-LOCKER · kiss 0.5
+
+**31 December 2026 · Local candidate for v0.1.0-alpha** · [First run](INSTALLATION.md) · [Coverage](docs/APP-LOCKS.md) · [Screenshots](docs/GALLERY.md)
+
+This candidate is for testing with disposable data. Publication requires owner approval. The intended public downloads are the Linux DEB, AppImage, portable tarball, unsigned Windows portable GUI and ZIP, plus the curated desktop bundle, source, notices, guides and checksums. The Windows installer and all Android binaries are private test or signing inputs. The release links are targets for a future GitHub release. No remote availability was tested.
+
+## What changed
+
+- A local [Settings card](docs/evidence/author.png) identifies [MD. Habibur Rahman Jesan](https://jesan-hr.github.io/PORTFOLIO/). KISS locks before requesting the external portfolio. The same name appears in the README, release notes, PE metadata and per-user uninstall entry. The README uses an original SVG banner based on the app icon and local screenshots.
+- Android searches launchable apps by name or package ID, keeps equal labels distinct, and checks the PIN before displaying saved shortcuts. Every launch and edit still needs separate confirmation. The Android launcher now matches the shared four-character minimum. Short PINs are easier to guess. Vault creation and password changes retain the 12-byte minimum. No vault format, JNI credential operation or recovery key has changed.
+- Linux DEB system locks require explicit enrollment. On Windows, Android and portable Linux, only KISS shortcuts ask for a PIN. Existing processes, direct launches outside the shortcut and files outside a vault are separate risks. See the [threat model](docs/THREAT-MODEL.md).
+- Isolated builds preserve prior candidates. The current release directory is `dist/kiss-0.5`, with an additional Ubuntu test copy in `dist/linux-test/kiss-0.5`. The [packaging guide](docs/RELEASE.md) lists the environment variables. The following sections record the current run. Earlier evidence below remains historical.
+
+## Validation
+
+| Area | Local evidence |
+| --- | --- |
+| Rust | Formatting and strict Clippy passed on the host, along with Windows desktop cross-target Clippy. All 28 default tests passed. The separate read-only Ubuntu inventory test and offline CLI demo passed. |
+| Desktop UI | Xvfb exercised all three Linux formats with synthetic data. Checked authentication, byte-identical exports, cancellation and appearance. The launcher test covered restart, PIN changes, reset consent and a browser stand-in inside a network namespace. Only the exact portfolio URL reached the recorder, and KISS relocked. |
+| Linux packaging | APT simulation, isolated dpkg install, removal, reinstall and vault sentinel checks passed. The packaged system-lock UI handled cancelled administration. The opaque prompt handled cancellation, retry and single-use authorization. The GUI requires glibc 2.35 or later. AppImage extraction was tested. FUSE mounting remains unverified. |
+| Linux service | A disposable QEMU guest tested the packaged guard with synthetic programs and a scripted prompt. Denial, separate approvals, replacement detection, rule changes, account isolation, missing prompts and service shutdown passed. No host policy changed. |
+| Compatibility | The packaged guard matches the kiss 0.4 guard byte for byte. Portable builds from 0.4 and 0.5 read one another’s v1 vaults. Recovery exports matched. The Linux JVM used the JNI bridge to read a CLI-created vault. |
+| Windows | Removing the optional MUI Finish page cleared the 7-Zip 26.00 BadCmd=13 diagnostic in a reduced fixture and the complete installer. The build now rejects the warning. Native NSIS CRC, 7-Zip extraction, common payload comparisons, x64 PE imports, icons, versions and publisher metadata passed. Both installer and portable builds are unsigned. |
+| Android | Gradle debug and release builds each passed 17 JVM tests and lint. Both APKs passed CRC, manifest, exact permissions, ABI, JNI and 16 KiB ELF and ZIP alignment checks. The debug APK has a v2 development signature. The release APK and validated AAB are unsigned. Android requires no Internet or overlay permission. See [package evidence](docs/evidence/android.txt). |
+| Archives | The project ZIP contains 194 reviewed inputs. The review ZIP contains 79 documentation and evidence files. CRC, byte, mode and link checks passed. Saved screenshots passed the existing four-session opacity matrix. Only the author capture is new. A fresh extraction with the same implementation digest rejected missing and substituted wrappers, passed five Rust library tests and rebuilt the debug APK in a loopback-only namespace. Final documentation edits were made after this rebuild. |
+| Release | Both offline release-gate tests passed. The local link audit checked all 11 asset names, repository paths, images and anchors. The portfolio is the only new permitted external destination. |
+
+## Candidate identity
+
+[All nine package checksums](docs/evidence/checksums.txt) are relative to the private candidate directory. The separate public manifest covers only the curated downloads. The implementation digest excludes report text to avoid self-reference.
+
+~~~text
+6c549969de8be1c2866cf85541af77be5fe6ff4c9fabf51e7ffd0674c41f3957  RED-HARD-KISS-LOCKER-kiss-0.5-implementation
+~~~
+
+## Remaining validation
+
+Use a disposable Windows VM for native installation, launch, Hello, DWM, removal and vault preservation. Test Android installation, biometrics, document providers, lock and restore on a device before releasing an APK. No approved Windows image or Android test device is available here. No production key was created. Keep security settings enabled and back up externally before removal.
+
+---
+
+## Historical report · kiss 0.4 Linux DEB
 
 **31 December 2026 · Local unsigned test build** · [Install and test](docs/APP-LOCKS.md) · [Screenshots](docs/GALLERY.md) · [Rollback](docs/UNINSTALL.md)
 

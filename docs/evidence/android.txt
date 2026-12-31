@@ -1,3 +1,19 @@
+kiss 0.5 · 31 December 2026 · Offline JVM tests and package inspection
+PASS Debug 17 unit tests and lint
+PASS Release 17 unit tests and lint
+debug.apk arm64-v8a uncompressed offset 21741568
+debug.apk x86_64 uncompressed offset 22331392
+PASS debug.apk debug signed v2 manifest, ABI, JNI, DEX, CRC and zipalign 16K
+3d47e3a32891bf8a76ebc656f0d900f27fac6aebb034c868f2347a3125f26c24 RED-HARD-KISS-LOCKER-debug.apk
+release.apk arm64-v8a uncompressed offset 16252928
+release.apk x86_64 uncompressed offset 16842752
+PASS release.apk unsigned manifest, ABI, JNI, DEX, CRC and zipalign 16K
+ce90dc932deed8624b23838b10d60e3bd2b50abaa972c0d807ad1c317e648c48 RED-HARD-KISS-LOCKER-release.apk
+PASS unsigned AAB, bundletool validation, 16K config, manifest, ABI, JNI, DEX and CRC
+f211424dd4081199d675c244db708a0b8022d11bd2a369db16494605f08644a7 RED-HARD-KISS-LOCKER-release.aab
+Device execution remains untested.
+
+Earlier Android evidence
 OpenJDK 17, Gradle 8.11.1, Android Gradle Plugin 8.9.3, Kotlin 2.2.10
 Kotlin host JUnit tests=12 failures=0 errors=0 skipped=0
 opacityBoundsAndOverrides

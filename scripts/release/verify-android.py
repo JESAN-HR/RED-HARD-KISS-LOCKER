@@ -1,8 +1,8 @@
 from pathlib import Path
 import os,sys,hashlib,re,subprocess,zipfile,xml.etree.ElementTree as ET,struct,shutil,json
-a=Path('.tools/public-alpha')
+a=Path(os.environ.get('RHK_RELEASE_WORK','.tools/public-alpha'))
 n='RED-HARD-KISS-LOCKER'
-out=Path('dist/github-alpha/private')/'ANDROID'
+out=Path(os.environ.get('RHK_STAGE_DIR','dist/github-alpha'))/'private'/'ANDROID'
 base=Path('android/app/build/outputs')
 build=Path(os.environ['ANDROID_HOME'])/'build-tools/35.0.0'
 abis=['arm64-v8a','x86_64']
@@ -11,9 +11,9 @@ def cmd(args):
 perm={'android.permission.USE_BIOMETRIC','org.rhk.locker.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
 for variant in ('Debug','Release'):
  suites=[ET.parse(p).getroot() for p in Path('android/app/build/test-results/test'+variant+'UnitTest').glob('TEST-*.xml')]
- assert sum(int(x.get('tests')) for x in suites)==15 and all(int(x.get(k))==0 for x in suites for k in ('failures','errors','skipped'))
+ assert sum(int(x.get('tests')) for x in suites)==17 and all(int(x.get(k))==0 for x in suites for k in ('failures','errors','skipped'))
  assert 'No issues found.' in Path('android/app/build/reports/lint-results-'+variant.lower()+'.txt').read_text()
- print('PASS',variant,15,'unit tests and lint')
+ print('PASS',variant,17,'unit tests and lint')
 for src,label in [('apk/debug/app-debug.apk','debug.apk'),('apk/release/app-release-unsigned.apk','release.apk'),('bundle/release/app-release.aab','release.aab')]:
  p=out/(n+'-'+label)
  shutil.copyfile(base/src,p)
@@ -26,6 +26,7 @@ for src,label in [('apk/debug/app-debug.apk','debug.apk'),('apk/release/app-rele
   for doc in ['LICENSE','DISCLAIMER.md','docs/ANDROID-NOTICES.md','docs/APACHE-2.0.txt','RUST-NOTICES.txt']:
    local=Path('android/app/generated-notices')/doc if doc=='RUST-NOTICES.txt' else Path(doc)
    assert z.read(pre+'assets/'+doc)==local.read_bytes()
+  assert any(b'https://jesan-hr.github.io/PORTFOLIO/' in z.read(f) for f in z.namelist() if f.endswith('.dex'))
   assert z.testzip() is None and len(set(z.namelist()))==len(z.namelist())
   assert not any(f.endswith(('.jks','.pem','.keystore','.p12','.rhk','.env')) for f in z.namelist())
   assert set(x for x in z.namelist() if x.endswith('.so'))=={pre+'lib/'+abi+'/liblocker_android.so' for abi in abis}

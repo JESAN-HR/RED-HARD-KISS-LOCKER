@@ -1,13 +1,13 @@
-# Linux app locks · kiss 0.4
+# Linux app locks · kiss 0.5
 
 Use the **amd64 DEB** on a graphical Ubuntu system with systemd, a user session manager, an administrator authorization agent and kernel fanotify execution permission support. Start with disposable data and a nonessential application. Installation leaves the service off. The portable files do not install the service.
 
 ## Install and test
 
-Run these commands from the repository root.
+Run these commands from the folder where you saved the verified download.
 
 ```sh
-sudo apt install ./dist/linux-test/kiss-0.4/RED-HARD-KISS-LOCKER-amd64.deb
+sudo apt install ./RED-HARD-KISS-LOCKER-amd64.deb
 red-hard-kiss-locker
 ```
 

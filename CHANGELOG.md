@@ -1,5 +1,12 @@
 # Changelog
 
+## kiss 0.5 — First alpha candidate
+
+- Added a local project author card and portfolio action to desktop and Android Settings. Opening the external link locks KISS.
+- Added Android shortcut search by app name or package and an unlock check for the saved list. PIN setup now accepts four or more characters. Vault password requirements are unchanged.
+- Rebuilt the per-user Windows installer without the optional Finish page that triggered a 7-Zip inspection warning. Native validation is pending.
+- Refreshed the README, release notes and all nine local packages. Public staging excludes Setup and Android binaries.
+
 ## kiss 0.4 — Local Linux DEB
 
 - Replaced the Brave-only control with [per-account locks for selected apps](docs/APP-LOCKS.md). The service checks the KISS credential on new executions and reports which entries have a kernel watch.

@@ -1,6 +1,6 @@
 # Earlier Linux preview · kiss 0.2
 
-For the current DEB and application locks, use [kiss 0.4 instructions](APP-LOCKS.md). The older Protect button described here applied only to PIN shortcuts. The preview build script now writes to the new version's folder.
+For the current DEB and application locks, use [kiss 0.5 instructions](APP-LOCKS.md). The older Protect button described here applied only to PIN shortcuts. The preview build script now writes to the new version's folder.
 
 Use a disposable Linux account and sample files. This is a local, unsigned x86-64 test build. It shares launcher settings with earlier desktop builds in the same account. Close other copies first. Avoid alternating versions on a real profile because older programs can drop the new reset field when saving.
 

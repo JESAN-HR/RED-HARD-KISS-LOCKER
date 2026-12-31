@@ -1,5 +1,6 @@
 """The only upload allowlist for the first alpha. Never enumerate dist for upload."""
 from pathlib import Path
+import os
 import subprocess
 import re
 
@@ -12,7 +13,7 @@ BASE = "https://github.com/" + REPO
 RELEASE = BASE + "/releases/tag/" + TAG
 DOWNLOAD = BASE + "/releases/download/" + TAG + "/"
 BLOB = BASE + "/blob/" + TAG + "/"
-STAGE = ROOT / "dist/github-alpha"
+STAGE = Path(os.environ.get("RHK_STAGE_DIR", ROOT / "dist/github-alpha")).resolve()
 PUBLIC = STAGE / "public"
 PRIVATE = STAGE / "private"
 PACKAGES = {
@@ -23,7 +24,7 @@ PACKAGES = {
     "winexe": ("WINDOWS", NAME+"-PORTABLE.exe"),
 }
 HELD = {
-    "setup": ("WINDOWS", NAME+"-SETUP.exe", "held for verification", "7-Zip reports BadCmd=13. Native installation, launch, removal and vault preservation require a disposable Windows VM."),
+    "setup": ("WINDOWS", NAME+"-SETUP.exe", "held for verification", "Native installation, launch, removal and vault preservation require a disposable Windows VM."),
     "debug": ("ANDROID", NAME+"-debug.apk", "internal test only", "Debug-signed and debuggable. Never distribute as a release APK."),
     "apk": ("ANDROID", NAME+"-release.apk", "held for verification", "Unsigned. Needs approved stable release signing and installed device tests."),
     "aab": ("ANDROID", NAME+"-release.aab", "internal test only", "Unsigned store input. Cannot install directly."),

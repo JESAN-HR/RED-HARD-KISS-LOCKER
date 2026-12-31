@@ -10,7 +10,13 @@ The desktop vault keeps a zeroizing data key until lock, timeout, focus loss or 
 
 Local preferences use the platform project configuration directory. Linux normally uses `$XDG_CONFIG_HOME/red-hard-kiss-locker/launcher.json` or `~/.config/red-hard-kiss-locker/launcher.json`. It contains a verifier and salt, canonical app paths and optional outcomes with epoch times, never a vault path or recovery key. The CLI takes an explicit independent profile. The timeout is session-only. The sibling `appearance.json` stores four visual preferences only — glass enabled, opacity, blur requested and dark theme. Files over 1 KiB, unsupported fields, malformed JSON and invalid ranges fall back to defaults. An unrecognized existing file or link is preserved. Move it aside if settings cannot be saved. The app stages changes privately in the same directory and publishes on pointer release or exit. Android private preferences store selected package names, a private vault directory ID and the three applicable appearance choices.
 
-## Linux application locks in kiss 0.4
+## Shortcuts and author profile in kiss 0.5
+
+Android verifies the KISS PIN through the shared Rust launcher before displaying saved shortcuts. A successful list unlock grants no launch or edit. Each action carries its own immutable package ID and requires fresh authorization. Search matches labels and package IDs. The profile closes on lock, timeout, navigation and backgrounding. Vault and recovery screens remain independently accessible. The minimum launcher PIN length is four characters. Vault passphrase rules are unchanged.
+
+The local author card in Settings opens one fixed HTTPS portfolio URL in the default handler only on explicit selection. KISS locks before handing off. No vault data, identifiers or credentials are added to the URL. Android requests no Internet or overlay permission.
+
+## Linux application locks
 
 The DEB uses pkexec for explicit configuration. A fixed root helper derives the account from PKEXEC_UID, writes a bounded snapshot under `/var/lib/rhk-guard-UID/rules` and manages that account’s systemd instance. It stores a salted launcher verifier and selected paths. Reset data, history, plaintext credentials and vault data are excluded. The root daemon independently filters paths against system desktop entries and checks file identity, ownership and permissions. It never runs the selected program.
 

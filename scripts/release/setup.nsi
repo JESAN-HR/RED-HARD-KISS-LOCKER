@@ -3,7 +3,7 @@ Target amd64-unicode
 RequestExecutionLevel user
 ManifestDPIAware true
 Name "RED-HARD-KISS-LOCKER 0.1.0-alpha"
-OutFile "../../dist/github-alpha/private/WINDOWS/RED-HARD-KISS-LOCKER-SETUP.exe"
+OutFile "${OUTPUT_FILE}"
 InstallDir "$LOCALAPPDATA\Programs\RED-HARD-KISS-LOCKER"
 Icon "red-hard-kiss-locker.ico"
 UninstallIcon "red-hard-kiss-locker.ico"
@@ -12,6 +12,7 @@ SetCompressorDictSize 16
 CRCCheck force
 VIProductVersion "0.1.0.0"
 VIAddVersionKey /LANG=1033 "ProductName" "RED-HARD-KISS-LOCKER"
+VIAddVersionKey /LANG=1033 "CompanyName" "MD. Habibur Rahman Jesan"
 VIAddVersionKey /LANG=1033 "FileDescription" "RED-HARD-KISS-LOCKER per-user setup"
 VIAddVersionKey /LANG=1033 "FileVersion" "0.1.0-alpha"
 VIAddVersionKey /LANG=1033 "ProductVersion" "0.1.0-alpha"
@@ -27,7 +28,6 @@ VIAddVersionKey /LANG=1033 "OriginalFilename" "RED-HARD-KISS-LOCKER-SETUP.exe"
 !insertmacro MUI_PAGE_LICENSE "docs/LICENSE"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
-!insertmacro MUI_PAGE_FINISH
 !define MUI_UNCONFIRMPAGE_TEXT_TOP "Test an external encrypted backup before removal. Keep the recovery key separately. Uninstalling cannot restore lost credentials. Close the application to continue."
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -58,7 +58,8 @@ Section "Application, CLI and Start menu shortcut" SEC_APP
   CreateShortcut "$SMPROGRAMS\RED-HARD-KISS-LOCKER.lnk" "$INSTDIR\${MAIN}"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "RED-HARD-KISS-LOCKER (alpha)"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.1.0-alpha"
-  WriteRegStr HKCU "${UNKEY}" "Publisher" "RED-HARD-KISS-LOCKER contributors"
+  WriteRegStr HKCU "${UNKEY}" "Publisher" "MD. Habibur Rahman Jesan"
+  WriteRegStr HKCU "${UNKEY}" "URLInfoAbout" "https://jesan-hr.github.io/PORTFOLIO/"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\${MAIN},0"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

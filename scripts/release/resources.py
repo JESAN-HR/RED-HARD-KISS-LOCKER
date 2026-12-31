@@ -44,6 +44,7 @@ BEGIN
  BEGIN
   BLOCK "040904B0"
   BEGIN
+   VALUE "CompanyName", "MD. Habibur Rahman Jesan\\0"
    VALUE "FileDescription", "{desc}\\0"
    VALUE "FileVersion", "0.1.0-alpha\\0"
    VALUE "InternalName", "{exe}\\0"

@@ -8,7 +8,7 @@ Use a trusted offline terminal with tracing disabled. Supply the path to an exis
 set -eu
 umask 077
 bt="$ANDROID_HOME/build-tools/35.0.0"
-infile=dist/github-alpha/private/ANDROID/RED-HARD-KISS-LOCKER-release.apk
+infile=dist/kiss-0.5/private/ANDROID/RED-HARD-KISS-LOCKER-release.apk
 outdir=$(mktemp -d)
 read -r -p 'Approved keystore path: ' ks
 read -r -p 'Approved key alias: ' alias

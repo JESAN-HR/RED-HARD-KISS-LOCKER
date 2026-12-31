@@ -35,13 +35,13 @@ The source inventory is reviewed explicitly in `scripts/source-files.txt`. Add n
 
 ## Linux
 
-The kiss 0.4 DEB includes optional [Linux app locks](APP-LOCKS.md). On a prepared build host, run the following checks in a working copy.
+The kiss 0.5 DEB includes optional [Linux app locks](APP-LOCKS.md). On a prepared build host, run the following checks in a working copy.
 
 ```sh
 . scripts/env.sh
 cargo build --locked --offline --release -p rhk-guard --example guest
 scripts/linux-preview.sh
-export RHK_GUARD="$PWD/.tools/app-lock/packages/linux/rhk-guard"
+export RHK_GUARD="$PWD/.tools/kiss-05/packages/linux/rhk-guard"
 scripts/test-vm.sh guard
 RHK_TEST_FIREFOX_ELF=1 RHK_TEST_BRAVE_ELF=1 scripts/test-vm.sh guard
 RHK_GUEST_GUARD="$RHK_GUARD" python3 -u scripts/test-ubuntu.py

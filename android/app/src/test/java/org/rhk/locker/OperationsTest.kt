@@ -7,6 +7,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OperationsTest {
+    @Test fun launcherAndVaultCredentialsStaySeparate() {
+        assertTrue(validLauncherPin("1234","1234"))
+        assertFalse(validPass("1234","1234"))
+        for (bad in listOf(" 123 ", "🔒🔒🔒","é".repeat(513))) assertFalse(validLauncherPin(bad,bad))
+        assertFalse(validLauncherPin("1234","4321"))
+        assertEquals("authorize",operation("unlock",true))
+        fails { Request<String>("","unlock",rule=RuleRequest("test",Rule.ADD)) }
+    }
+
+    @Test fun shortcutsKeepDistinctPackageIdentities() {
+        val apps=mapOf("b" to "Browser","a" to "Browser","org.mail" to "Email")
+        assertEquals(listOf("a","b"),matchingApps(apps,apps.keys,"  BROW "))
+        assertEquals(listOf("org.mail"),matchingApps(apps,apps.keys,"ORG."))
+        assertEquals(listOf("b","gone"),matchingApps(apps,setOf("b","gone"),""))
+    }
+
     private fun fixture(block: (File) -> Unit) {
         val root = Files.createTempDirectory("locker-lab").toFile()
         try { block(root) } finally { root.deleteRecursively() }

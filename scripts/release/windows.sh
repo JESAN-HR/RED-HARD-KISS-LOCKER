@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 . scripts/release/paths.sh
-a="$PWD/.tools/public-alpha"
+a="${RHK_RELEASE_WORK:-$PWD/.tools/public-alpha}"
 mkdir -p "$a/win"
 t=x86_64-pc-windows-gnu
 for p in red-hard-kiss-locker locker; do
@@ -10,12 +10,11 @@ for p in red-hard-kiss-locker locker; do
  cargo rustc --locked --offline --release --target "$t" -p "$p" --bin "$x" -- -C link-arg="$a/$x.o"
  cp "$CARGO_TARGET_DIR/$t/release/$x.exe" "$a/win/"
 done
-a=$PWD/.tools/public-alpha
-mkdir -p dist/github-alpha/private/WINDOWS
 cp scripts/release/setup.nsi "$a/"
 cp "${NSIS_COPYRIGHT:-/usr/share/doc/nsis/copyright}" "$a/NSIS-NOTICES.txt"
 n=RED-HARD-KISS-LOCKER
-out="$PWD/dist/github-alpha/private/WINDOWS"
+out="${RHK_STAGE_DIR:-$PWD/dist/github-alpha}/private/WINDOWS"
+mkdir -p "$out"
 w="$a/portable-win/$n"
 mkdir -p "$w"
 install -m 755 "$a/win/red-hard-kiss-locker.exe" "$out/$n-PORTABLE.exe"
@@ -45,7 +44,14 @@ with zipfile.ZipFile(sys.argv[1]) as z:
  assert z.testzip() is None and all(z.read(f'{p.name}/{f.name}')==f.read_bytes() for f in p.iterdir())
  print('PASS verified portable ZIP')
 PY
-makensis -V3 "$a/setup.nsi"
+makensis -V3 "-DOUTPUT_FILE=$out/$n-SETUP.exe" "$a/setup.nsi"
 seven=$(command -v 7z)
+# Some portable 7-Zip builds locate their codecs relative to the working directory.
+cd "$(dirname "$seven")"
+"$seven" l "$out/$n-SETUP.exe" > "$a/setup-list.txt"
+if grep -q 'BadCmd=' "$a/setup-list.txt"; then
+    echo "Unexpected NSIS opcode in installer inspection" >&2
+    exit 1
+fi
 "$seven" t "$out/$n-SETUP.exe"
 "$seven" x -y "-o$a/setup-contents" "$out/$n-SETUP.exe"

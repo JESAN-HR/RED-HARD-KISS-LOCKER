@@ -5,6 +5,7 @@ import os
 import shutil
 import stat
 import sys
+import subprocess
 import tarfile
 import tempfile
 import tomllib
@@ -106,7 +107,7 @@ def bundle(dest):
         data[n]=(dest/n).read_bytes()
     for n in ('DISCLAIMER.md','LICENSE','KNOWN_ISSUES.md'):
         data[n]=Path(n).read_bytes()
-    for doc in ('RECOVERY.md','UNINSTALL.md','ARCHITECTURE.md','PLATFORMS.md','RELEASE.md',
+    for doc in ('APP-LOCKS.md','RECOVERY.md','UNINSTALL.md','ARCHITECTURE.md','PLATFORMS.md','RELEASE.md',
                 'ANDROID-SIGNING.md','ANDROID-NOTICES.md','RELEASE_NOTES.md','evidence/ubuntu.txt'):
         data['docs/'+doc]=Path('docs',doc).read_bytes()
     for n in ('APACHE-2.0.txt','APPIMAGE-NOTICES.txt'):
@@ -139,7 +140,7 @@ def inventory(head,revision):
         rows.append(dict(name=name,original=old['original'],original_sha256=old['sha256'],
                          original_status='superseded',candidate=str(path.relative_to(ROOT)),
                          public_path=None if hold else str((PUBLIC/name).relative_to(ROOT)),
-                         version='0.1.0 (Android code 1)' if folder=='ANDROID' else ('0.1.0~alpha1' if key=='deb' else '0.1.0'),
+                         version='0.1.0 (Android code 1)' if folder=='ANDROID' else (subprocess.check_output(['dpkg-deb','-f',path,'Version'],text=True).strip() if key=='deb' else '0.1.0'),
                          architecture='arm64-v8a, x86_64' if folder=='ANDROID' else 'x86_64',
                          signing='development v2 SHA-256 '+fingerprint if key=='debug' else 'unsigned',
                          sha256=digest(path),size=path.stat().st_size,status=status,reason=reason,
@@ -173,7 +174,7 @@ def main():
                 require(digest(dest/r['name'])==r['sha256'],r['name'])
         shutil.copyfile(GUIDE,dest/GUIDE)
         shutil.copyfile('docs/'+NOTES,dest/NOTES)
-        (dest/NOTICES).write_bytes((WORK/'RUST-NOTICES.txt').read_bytes()+b'\n\n'+Path('docs/APPIMAGE-NOTICES.txt').read_bytes())
+        (dest/NOTICES).write_bytes((Path(os.environ.get('RHK_RELEASE_WORK',WORK))/'RUST-NOTICES.txt').read_bytes()+b'\n\n'+Path('docs/APPIMAGE-NOTICES.txt').read_bytes())
         source_zip(dest/SOURCE,files,head)
         bundle(dest)
         require({p.name for p in dest.iterdir()}==set(ASSETS)-{SUMS},'Asset inventory')

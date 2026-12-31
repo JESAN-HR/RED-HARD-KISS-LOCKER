@@ -5,7 +5,7 @@
 >
 > Read the [disclaimer](DISCLAIMER.md) and [recovery drill](docs/RECOVERY.md) in the desktop bundle.
 
-## Local kiss 0.4 DEB
+## Ubuntu DEB · kiss 0.5
 
 Use the [Linux installation and rollback guide](docs/APP-LOCKS.md) for system locks. The service requires explicit activation and uses the KISS launcher password for new executions.
 
@@ -50,14 +50,14 @@ chmod +x RED-HARD-KISS-LOCKER-x86_64.AppImage
 
 ## Windows x64
 
-These unsigned GNU cross-builds are experimental. No native Windows test was available. Use a disposable Windows 10/11 x64 VM with OpenGL drivers. Keep operating-system protections enabled. Open `RED-HARD-KISS-LOCKER-PORTABLE.exe` directly or extract the ZIP and run the same file inside. Only the ZIP includes the separate CLI. The GUI saves preferences in your profile. The NSIS installer is withheld.
+These unsigned GNU cross-builds are experimental. No native Windows test was available. Use a disposable Windows 10/11 x64 VM with OpenGL drivers. Keep operating-system protections enabled. Open `RED-HARD-KISS-LOCKER-PORTABLE.exe` directly or extract the ZIP and run the same file inside. Only the ZIP includes the separate CLI. The GUI saves preferences in your profile. The NSIS installer awaits native testing. Direct launches outside KISS remain available on Windows.
 
 ## Android
 
-Android APK pending release signing and device testing. The project targets Android 11+ ARM64 and x86-64. See the matching source archive for build instructions. A debug APK is for development. The AAB cannot be installed directly.
+Android APK pending release signing and device testing. The project targets Android 11+ ARM64 and x86-64. See the matching source archive for build instructions. A debug APK is for development. In Applications, set a KISS PIN, unlock your shortcuts, then search by app name or package. Re-enter the PIN for each change or launch. Android can still launch apps independently. The AAB cannot be installed directly.
 
 ## Safe removal
 
-Run the app in a private test profile. Create a disposable vault, store its key separately and import a small file. Reopen with the recovery key. Compare a new export with the original. Verify a second encrypted copy outside the program folder. Neither direct launches nor plaintext originals are protected by the launcher.
+Run the app in a private test profile. Create a disposable vault, store its key separately and import a small file. Reopen with the recovery key. Compare a new export with the original. Verify a second encrypted copy outside the program folder. PIN shortcuts do not protect direct launches or plaintext originals. If you enabled Linux system locks, follow the [rollback steps](docs/APP-LOCKS.md) before removing the DEB.
 
 Before removal, verify the independent backup, lock the vault and close the app. For portable builds remove only program files and shortcuts you created. Keep your vault and recovery material. Android uninstall, profile removal or clearing storage may destroy private data and device-bound keys. See [uninstall guidance](docs/UNINSTALL.md).

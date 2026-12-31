@@ -1,6 +1,6 @@
 # Reproduce and review the alpha
 
-The [release notes](RELEASE_NOTES.md) describe the desktop preview. The local release is under `dist/github-alpha`. Only the explicit list in `scripts/release/manifest.py` may leave the workspace with owner approval. Older all-platform bundles are unsuitable for upload. Keep the original distribution intact.
+The [release notes](RELEASE_NOTES.md) describe the desktop preview. The local release is under `dist/kiss-0.5` for this candidate. Only the explicit list in `scripts/release/manifest.py` may leave the workspace with owner approval. Older all-platform bundles are unsuitable for upload. Keep the original distribution intact.
 
 ## Inputs
 
@@ -21,16 +21,22 @@ The matching [runtime source](https://github.com/AppImage/type2-runtime/tree/fed
 ## Build and verify
 
 ~~~sh
+export RHK_STAGE_DIR="$PWD/dist/kiss-0.5"
+export RHK_LINUX_OUT="$RHK_STAGE_DIR/private/LINUX"
+export RHK_RELEASE_WORK="$PWD/.tools/kiss-05/packages"
+export RHK_DEB_VERSION="0.1.0~alpha5"
+mkdir -p "$RHK_RELEASE_WORK" "$RHK_STAGE_DIR/private/ANDROID"
+cp .tools/public-alpha/runtime-x86_64 "$RHK_RELEASE_WORK/"
 scripts/check.sh
 scripts/release/prepare.sh
 RHK_SYSROOT="$PWD/.tools/alpha/jammy/root" scripts/release/linux.sh
 scripts/release/verify-linux.sh
 unshare --user --map-root-user --net bash scripts/release/dpkg-test.sh
+scripts/release/package-ui.sh deb tar image
 scripts/release/windows.sh
 python3 scripts/release/verify-win.py
 scripts/build-android.sh
 (cd android && ./gradlew --offline :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease)
-mkdir -p dist/github-alpha/private/ANDROID
 python3 scripts/release/verify-android.py
 ~~~
 
@@ -39,7 +45,7 @@ Use the NSIS copyright file from the build host or set NSIS_COPYRIGHT. The isola
 For baseline comparison provide the original distribution and private baseline.json, an array of original relative paths and SHA-256 values under original and sha256. Save the single public certificate SHA-256 line from apksigner verify --print-certs on the development APK in private/debug-fingerprint.txt. Review all nine results before staging. From a clean, reviewed local main commit with the private inputs available, run the following.
 
 ~~~sh
-export RHK_HANDOFF_DIR="$PWD/dist/github-alpha/private"
+export RHK_HANDOFF_DIR="$RHK_STAGE_DIR/private"
 python3 scripts/release/audit.py
 python3 scripts/source.py
 scripts/smoke-source.sh

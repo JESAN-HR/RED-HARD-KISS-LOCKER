@@ -1,6 +1,12 @@
 # Linux desktop gallery
 
-### Linux preview · kiss 0.4
+### Settings · kiss 0.5
+
+The desktop Settings card identifies the author. Opening the portfolio locks KISS first. Captured from the packaged Linux GUI on a disposable X11 display.
+
+![Project author and portfolio action in Settings](evidence/author.png)
+
+### Linux application locks · kiss 0.5
 
 The DEB running in a disposable display. The first capture uses synthetic saved entries before service enrollment. The second is the packaged prompt with an isolated socket peer.
 
