@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # New ephemeral initramfs. No host volumes, accounts, disks, network or KVM.
 set -euo pipefail
+umask 022
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -26,13 +27,16 @@ done
 printf 'root:x:0:0:root:/:/bin/sh\nrhkguest:x:20001:20001:fixture:/:/bin/sh\n' >"$root/etc/passwd"
 printf 'root:x:0:\nrhkguest:x:20001:\n' >"$root/etc/group"
 cp platform/linux/rhk-policy "$root/policy"
-if [[ ${1:-} == brave ]]; then
-    guard=${RHK_GUARD:-target/release/rhk-brave-guard}
+if [[ ${1:-} == guard ]]; then
+    guard=${RHK_GUARD:-target/release/rhk-guard}
+    limit=360
     cp "$guard" "$root/guard"
+    cp target/release/examples/guest "$root/guest"
+    "$root/guest" fixture > "$root/fixture"
     ldd "$guard" | awk '{for(i=1;i<=NF;i++)if($i~/^\//)print $i}' | while read -r lib; do
         cp --parents -L "$lib" "$root"
     done
-    cp platform/linux/brave-vm-init "$root/init"
+    cp platform/linux/guard-vm-init "$root/init"
     if [[ ${RHK_TEST_BRAVE_ELF:-0} == 1 ]]; then
         # Only the installed program and its libraries enter this temporary image.
         browser=/snap/brave/current/opt/brave.com/brave/brave
@@ -44,7 +48,21 @@ if [[ ${1:-} == brave ]]; then
             cp --parents -L "$lib" "$root"
         done
     fi
-    marker=RHK_BRAVE_SUCCESS
+    if [[ ${RHK_TEST_FIREFOX_ELF:-0} == 1 ]]; then
+        src=/snap/firefox/current/usr/lib/firefox
+        dest="$root/snap/firefox/123/usr/lib/firefox"
+        ram=2304
+        limit=480
+        compression=(cat)
+        mkdir -p "$dest"
+        cp -L "$src"/{firefox,firefox-bin,*.so,dependentlibs.list,application.ini,platform.ini} "$dest/"
+        for exe in "$src"/{firefox,libxul.so}; do
+            LD_LIBRARY_PATH="$src" ldd "$exe" | grep -v /snap/ | awk '{for(i=1;i<=NF;i++)if($i~/^\//)print $i}' | while read -r lib; do
+                cp --parents -L "$lib" "$root"
+            done
+        done
+    fi
+    marker=RHK_GUARD_SUCCESS
 else
     cp platform/linux/vm-init "$root/init"
     marker=RHK_VM_SUCCESS

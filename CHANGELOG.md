@@ -1,5 +1,10 @@
 # Changelog
 
+## kiss 0.4 — Local Linux DEB
+
+- Replaced the Brave-only control with [per-account locks for selected apps](docs/APP-LOCKS.md). The service checks the KISS credential on new executions and reports which entries have a kernel watch.
+- Added a separate desktop prompt, administrator repair and rollback, and direct execution tests for unrelated apps.
+
 ## kiss 0.3 — Local Linux DEB
 
 - Added an opt-in [Brave execution check](docs/BRAVE.md) per Linux user with a system password prompt, status and administrator rollback.

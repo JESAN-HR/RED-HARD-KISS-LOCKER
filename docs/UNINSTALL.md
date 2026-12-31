@@ -5,9 +5,9 @@
 >
 > Read the [data-loss disclaimer](../DISCLAIMER.md) and [recovery guide](RECOVERY.md).
 
-## Linux DEB with Brave system lock
+## Linux DEB with application locks
 
-Use **Disable system lock** before removal or run `sudo systemctl disable --now "rhk-brave@$(id -u).service"` from the affected account. Run `sudo -k` to clear cached authorization and then `sudo apt remove red-hard-kiss-locker`. Removal stops the package services. Linux controls administrative authentication. The launcher PIN cannot block removal. See [Brave lock scope and recovery](BRAVE.md).
+Choose **Disable system locks** before removal to clear your service snapshot. Run `sudo -k` to clear cached authorization and then `sudo apt remove red-hard-kiss-locker`. Removal stops the package services. Ubuntu controls administrative authorization and may have cached it. KISS cannot veto removal. See [scope and recovery](APP-LOCKS.md).
 
 ## Portable desktop
 

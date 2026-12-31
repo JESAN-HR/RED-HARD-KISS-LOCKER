@@ -1,4 +1,6 @@
 //! Shared, offline security boundary. No shell, network, or UI dependencies.
+#[cfg(target_os = "linux")]
+pub mod guard;
 pub mod launcher;
 mod storage;
 mod vault;

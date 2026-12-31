@@ -1,0 +1,86 @@
+#!/bin/sh
+set -eu
+export PATH=/bin:/usr/bin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t devtmpfs devtmpfs /dev
+mount -t sysfs sysfs /sys
+umask 022
+chmod 755 / /usr /usr/bin
+if [ -d /snap ]; then find /snap -type d -exec chmod 755 {} \; ; fi
+mkdir -p /run/rhk-guard-20001 /run/user/20001 /var/lib/rhk-guard-20001 /usr/share/applications
+chown 20001:20001 /run/user/20001
+cp /fixture /var/lib/rhk-guard-20001/rules
+chmod 600 /var/lib/rhk-guard-20001/rules
+mkdir -p /dev/shm
+chmod 1777 /tmp /dev/shm
+export HOME=/tmp
+firefox=/snap/firefox/123/usr/lib/firefox/firefox
+brave=/snap/brave/123/opt/brave.com/brave/brave
+mkdir -p "${firefox%/*}" "${brave%/*}"
+ln -s 123 /snap/firefox/current
+ln -s 123 /snap/brave/current
+for app in "$firefox" "$firefox-bin" "$brave" /usr/bin/calculator /usr/bin/reader /usr/bin/snap; do
+    if [ ! -e "$app" ]; then cp /bin/fixture "$app"; fi
+done
+for app in /snap/bin/firefox /snap/bin/brave /usr/bin/calculator /usr/bin/reader /usr/bin/snap; do
+    printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s %%U\n' "${app##*/}" "$app" >"/usr/share/applications/${app##*/}.desktop"
+done
+ln -s "$firefox" /usr/bin/firefox
+printf '#!/bin/sh\nexec /usr/bin/firefox "$@"\n' >/usr/bin/menu
+chmod +x /usr/bin/menu
+guest() { /usr/bin/setpriv --reuid=20001 --regid=20001 --clear-groups /bin/sh -c 'exec "$@"' guest "$@"; }
+deny() { status=0; guest "$@" || status=$?; [ "$status" = 126 ]; }
+guest calculator
+echo cancel >/run/result
+/guard 20001 &
+pid=$!
+guest /guest prompt &
+agent=$!
+sleep 2
+guest /guest report
+deny "$firefox"
+deny firefox
+deny menu
+deny "$firefox-bin"
+deny "$brave" --version
+deny calculator
+deny reader
+guest /usr/bin/true
+guest /usr/bin/snap
+/usr/bin/calculator
+echo PASS selected apps denied on cancel via direct, PATH, wrapper and alternate file, dispatcher and other account unaffected
+echo wrong >/run/result
+deny calculator
+echo PASS wrong KISS credential rejected
+sleep 1
+echo approve >/run/result
+guest reader
+guest "$firefox" --version
+echo cancel >/run/result
+deny reader
+echo PASS separate approval for each execution
+cp /bin/fixture /usr/bin/new
+mv /usr/bin/new /usr/bin/reader
+mkdir -p /snap/firefox/124/usr/lib/firefox
+cp /bin/fixture /snap/firefox/124/usr/lib/firefox/firefox
+sleep 2
+deny /snap/firefox/124/usr/lib/firefox/firefox
+deny reader
+echo PASS replacement and added revision detected
+guest /guest reject
+deny calculator
+sleep 1
+guest /guest remove
+sleep 1
+guest calculator
+deny reader
+echo PASS authenticated change, wrong credential cannot remove a rule
+mv /run/user/20001/rhk-prompt.sock /run/unavailable
+deny reader
+kill "$pid"
+wait "$pid" || true
+guest reader
+echo PASS missing prompt denied, stopping service restores access
+echo RHK_GUARD_SUCCESS
+poweroff -f

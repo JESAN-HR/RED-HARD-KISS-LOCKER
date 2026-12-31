@@ -10,7 +10,7 @@ def cargo(*args):
 def packages(android=False):
     selected=set()
     targets=('aarch64-linux-android','x86_64-linux-android') if android else ('x86_64-unknown-linux-gnu','x86_64-pc-windows-gnu')
-    app=['-p','locker-android'] if android else ['-p','locker','-p','red-hard-kiss-locker']
+    app=['-p','locker-android'] if android else ['-p','locker','-p','red-hard-kiss-locker','-p','rhk-guard']
     for t in targets:
         tree=cargo('tree','--target',t,'--prefix','none','-e','normal,build','--format','{p}',*app)
         selected.update(tuple(row.split()[:2]) for row in tree.splitlines() if row.strip())

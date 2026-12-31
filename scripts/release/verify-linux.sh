@@ -14,14 +14,16 @@ cd "$lab"
 dpkg-deb -R "$d" deb
 (cd deb && md5sum -c DEBIAN/md5sums)
 diff -qr "$a/deb" deb
-cmp "$a/linux/rhk-brave-guard" "deb/usr/lib/$id/rhk-brave-guard"
+cmp "$a/linux/rhk-guard" "deb/usr/lib/$id/rhk-guard"
 for hook in postinst prerm postrm; do sh -n "deb/DEBIAN/$hook"; done
-python3 - <<'PYTHON'
-import xml.etree.ElementTree as ET
-root=ET.parse("deb/usr/share/polkit-1/actions/org.rhk.locker.policy")
-assert root.find("action").attrib["id"]=="org.rhk.locker.open-brave"
-assert root.findtext("action/defaults/allow_active")=="auth_self"
-PYTHON
+test ! -e deb/usr/share/polkit-1/actions/org.rhk.locker.policy
+test -f deb/usr/lib/systemd/user/sockets.target.wants/rhk-prompt.socket
+grep -qx 'SocketMode=0666' deb/usr/lib/systemd/user/rhk-prompt.socket
+grep -qx 'ListenStream=%t/rhk-prompt.sock' deb/usr/lib/systemd/user/rhk-prompt.socket
+grep -q 'StandardInput=socket' deb/usr/lib/systemd/user/rhk-prompt@.service
+grep -q 'rhk-guard %i' deb/usr/lib/systemd/system/rhk-guard@.service
+ldd -r "deb/usr/lib/$id/rhk-guard" >guard-deps
+if grep -qE 'not found|undefined symbol' guard-deps; then exit 1; fi
 dpkg-deb -f "$d" Package Architecture Version Depends
 apt-get -s -o Debug::NoLocking=yes install "$d" >"$a/apt-sim.log" 2>&1
 grep -E 'red-hard-kiss-locker' "$a/apt-sim.log"|tail -3

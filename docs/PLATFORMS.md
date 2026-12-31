@@ -35,16 +35,19 @@ The source inventory is reviewed explicitly in `scripts/source-files.txt`. Add n
 
 ## Linux
 
-The kiss 0.3 DEB adds the opt-in [Brave system lock](BRAVE.md). From a prepared build host, run `scripts/linux-preview.sh` and then the following offline VM checks. These pass the exact service executable produced for the DEB. The optional real ELF test copies only browser program bytes and dependencies to a temporary initramfs. It runs `--version` with a test authorization responder. No profile or network is provided.
+The kiss 0.4 DEB includes optional [Linux app locks](APP-LOCKS.md). On a prepared build host, run the following checks in a working copy.
 
 ```sh
-export RHK_GUARD="$PWD/.tools/brave-test/packages/linux/rhk-brave-guard"
-scripts/test-vm.sh brave
-RHK_TEST_BRAVE_ELF=1 scripts/test-vm.sh brave
+. scripts/env.sh
+cargo build --locked --offline --release -p rhk-guard --example guest
+scripts/linux-preview.sh
+export RHK_GUARD="$PWD/.tools/app-lock/packages/linux/rhk-guard"
+scripts/test-vm.sh guard
+RHK_TEST_FIREFOX_ELF=1 RHK_TEST_BRAVE_ELF=1 scripts/test-vm.sh guard
 RHK_GUEST_GUARD="$RHK_GUARD" python3 -u scripts/test-ubuntu.py
 ```
 
-The last command uses the signed cloud image described below. The guest has an installed Polkit service, a console authentication agent, a disposable login and a harmless browser fixture. The agent test is separate from a graphical Snap session.
+The first VM uses a scripted password responder and the packaged guard. The optional ELF run copies installed program files and dependencies into the disposable guest. The signed Ubuntu guest uses its systemd user socket with a scripted responder instead of a graphical session. Neither test starts a complete graphical Snap session.
 
 The native GUI uses [eframe 0.32.3](https://docs.rs/eframe/0.32.3/eframe/) and [rfd 0.15.4](https://docs.rs/rfd/0.15.4/rfd/). The launcher uses a separate passphrase and a canonical absolute path, with no configurable arguments. It neither modifies the login stack nor relies on PAM. An account password or PAM prompt cannot decrypt a vault. Focus loss, timeout and wall/monotonic clock comparisons are best effort. Desktop-specific screen-lock and suspend signals still need validation.
 

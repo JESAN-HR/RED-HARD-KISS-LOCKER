@@ -5,6 +5,7 @@ Assume a trusted OS and trusted binaries, a private local storage directory, str
 | Boundary | What remains protected | What stays exposed |
 |---|---|---|
 | Launcher | That request through the launcher needs fresh approval | Direct launches, alternate entry points, session data, running apps, modified preferences, notifications, browser profiles |
+| [Linux DEB app locks](APP-LOCKS.md) | An active kernel watch asks for the KISS credential before the enrolled account executes a selected file | Existing processes, alternate copies, shared interpreters, service downtime, administrator intervention and compromised sessions |
 | Linux sample ACL | The guest shell in the lab cannot directly read or execute the specific constrained file | Different copies, owner, privileged launches, replacements, processes already running |
 | Vault | Contents and filenames of imported copies at rest, assuming no usable credential or old data key is exposed | Originals, exports, device and file metadata, count, approximate size, availability |
 

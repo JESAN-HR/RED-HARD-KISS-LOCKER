@@ -5,9 +5,9 @@
 >
 > Read the [disclaimer](DISCLAIMER.md) and [recovery drill](docs/RECOVERY.md) in the desktop bundle.
 
-## Local kiss 0.3 DEB
+## Local kiss 0.4 DEB
 
-For the optional Brave launch service, choose the [Linux preview installation and rollback guide](docs/BRAVE.md). Earlier packages and portable builds do not install this integration.
+Use the [Linux installation and rollback guide](docs/APP-LOCKS.md) for system locks. The service requires explicit activation and uses the KISS launcher password for new executions.
 
 ## Verify your download
 

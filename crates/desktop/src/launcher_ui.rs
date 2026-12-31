@@ -21,18 +21,20 @@ impl Desktop {
     pub(super) fn applications(&mut self, ui: &mut Ui) {
         let loading = self.catalog.loading();
         #[cfg(target_os = "linux")]
-        let system_brave = self.brave.show(
-            ui,
-            self.catalog
-                .entries
-                .iter()
-                .any(|entry| brave::browser(&entry.path)),
-        );
-        intro(
-            ui,
-            "PIN shortcuts",
-            "These shortcuts ask for a PIN only inside KISS. Opening an app outside KISS bypasses its shortcut PIN.",
-        );
+        let installed = guard::Guard::installed();
+        #[cfg(not(target_os = "linux"))]
+        let installed = false;
+        #[cfg(target_os = "linux")]
+        if installed {
+            self.guard.show(ui, self.apps.as_ref());
+        }
+        if !installed {
+            intro(
+                ui,
+                "PIN shortcuts",
+                "These shortcuts ask for a PIN only inside KISS. Opening an app outside KISS bypasses its shortcut PIN.",
+            );
+        }
         let paths = self
             .apps
             .as_ref()
@@ -69,7 +71,22 @@ impl Desktop {
                         ui.strong(self.catalog.name(path))
                             .on_hover_text(path.display().to_string());
                         ui.horizontal_wrapped(|ui| {
-                            ui.label("PIN shortcut");
+                            #[cfg(target_os = "linux")]
+                            let locked = installed && self.guard.watched(path);
+                            #[cfg(not(target_os = "linux"))]
+                            let locked = false;
+                            if locked {
+                                ui.colored_label(
+                                    Color32::from_rgb(93, 193, 153),
+                                    "System locked • KISS password",
+                                );
+                            } else {
+                                ui.label(if installed {
+                                    "Shortcut only • no confirmed system lock"
+                                } else {
+                                    "PIN shortcut"
+                                });
+                            }
                             if primary(ui, "Launch") {
                                 self.start(Launch(i))
                             }
@@ -107,10 +124,6 @@ impl Desktop {
         let mut picked = None;
         let mut count = 0;
         for app in self.catalog.entries.iter().filter(|entry| {
-            #[cfg(target_os = "linux")]
-            if system_brave && brave::browser(&entry.path) {
-                return false;
-            }
             !paths.contains(&entry.path) && entry.name.to_lowercase().contains(&query)
         }) {
             count += 1;
@@ -153,7 +166,7 @@ impl Desktop {
                                     },
                                 )
                                 .inner;
-                            let button = ui.button("Add");
+                            let button = ui.button(if installed { "Select" } else { "Add" });
                             if name.clicked() || button.clicked() {
                                 picked = Some(app.path.clone());
                             }

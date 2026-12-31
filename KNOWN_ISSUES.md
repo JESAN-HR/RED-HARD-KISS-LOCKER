@@ -1,7 +1,8 @@
 # Alpha limitations
 
 - **Test with disposable files.** There is no independent security audit, key escrow or remote reset. Keep a separate verified backup. See the [disclaimer](DISCLAIMER.md).
-- Direct launching and existing sessions bypass ordinary PIN shortcuts. The optional [Linux Brave service](docs/BRAVE.md) checks new executions of supported Brave binaries while running. It cannot block existing windows, other copies or administrators. Neither the Linux account lab nor the Windows policy preview is installed by these packages. Originals, exports and files held by other apps remain readable.
+- The [Linux DEB](docs/APP-LOCKS.md) checks fresh executions of selected, supported program files only while the service is running. Unwatched copies, existing sessions, some wrappers, explicit script interpreters and administrators can bypass it. Unsupported selections stay shortcut-only. Opening a guarded app through KISS can ask twice. Use the desktop or terminal for a single launch check.
+
 - The [Linux preview](docs/LINUX-TEST.md) accepts short launcher PINs. These are easier to guess, particularly from a copied profile. Use a longer password for stronger protection. The optional admin code resets only the launcher. Older builds can drop its verifier when saving a newer profile.
 - Discovery is limited to supported desktop entries or registered Windows executables. Programs requiring custom launch arguments may be absent. Use Browse for a trusted standalone executable.
 - Lock and cancellation can race with the final write. A provider may retain empty or partial output. Inspect only the new destination, retain the last good backup and retry to a new file. The recovery guide covers [interrupted operations](docs/RECOVERY.md#interrupted-operations).

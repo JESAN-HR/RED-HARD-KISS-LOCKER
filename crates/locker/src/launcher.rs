@@ -142,6 +142,24 @@ impl Launcher {
         Ok(())
     }
 
+    /// Only the salted launcher verifier and the selected paths go to the Linux guard.
+    /// The salt is also the generation identifier for PIN changes.
+    #[cfg(target_os = "linux")]
+    pub fn system_rules(&self) -> Self {
+        Self {
+            salt: self.salt,
+            verifier: self.verifier,
+            targets: self.targets.clone(),
+            reset: None,
+            history: None,
+            retry: Retry::default(),
+        }
+    }
+    #[cfg(target_os = "linux")]
+    pub fn generation(&self) -> [u8; 16] {
+        self.salt
+    }
+
     pub fn targets(&self) -> &[PathBuf] {
         &self.targets
     }

@@ -1,8 +1,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-#[cfg(target_os = "linux")]
-mod brave;
 mod catalog;
 mod glass;
+#[cfg(target_os = "linux")]
+mod guard;
 mod launcher_ui;
 use launcher_ui::Gate;
 mod native;
@@ -23,6 +23,10 @@ use zeroize::{Zeroize, Zeroizing};
 const NAME: &str = "RED-HARD-KISS-LOCKER";
 const MENU: [&str; 4] = ["Applications", "Vault", "Recovery", "Settings"];
 fn main() -> eframe::Result {
+    #[cfg(target_os = "linux")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--authorize")) {
+        return guard::prompt();
+    }
     let alpha = native::request_alpha();
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
@@ -152,7 +156,7 @@ struct Desktop {
     apps: Option<Launcher>,
     catalog: catalog::Catalog,
     #[cfg(target_os = "linux")]
-    brave: brave::Guard,
+    guard: guard::Guard,
     gate: Option<Gate>,
     focus_pin: bool,
     enable_reset: bool,
@@ -199,7 +203,7 @@ impl Desktop {
             apps,
             catalog: catalog::Catalog::default(),
             #[cfg(target_os = "linux")]
-            brave: brave::Guard::default(),
+            guard: guard::Guard::default(),
             gate,
             focus_pin: true,
             reset_confirmed: false,
@@ -352,6 +356,12 @@ impl Desktop {
                 }
                 apps.save(&self.profile, false)?;
                 self.apps = Some(apps);
+                #[cfg(target_os = "linux")]
+                if guard::Guard::installed() {
+                    return Ok(
+                        "Launcher ready. Enable system locks to protect launches outside KISS.",
+                    );
+                }
                 Ok("Launcher ready. Your PIN will be required when you reopen the locker.")
             }
             ChangePin => {
@@ -360,6 +370,12 @@ impl Desktop {
                     &self.pass,
                     &self.new_credential,
                 )?;
+                #[cfg(target_os = "linux")]
+                if !self.guard.sync(self.apps.as_ref().unwrap(), &self.pass) {
+                    return Ok(
+                        "Saved locally. System locks still use the previous rules. Choose Repair system locks.",
+                    );
+                }
                 Ok("Launcher PIN changed. Your protected apps and reset settings are unchanged.")
             }
             SetReset => {
@@ -397,6 +413,12 @@ impl Desktop {
                     apps.add(path)?
                 }
                 self.persist()?;
+                #[cfg(target_os = "linux")]
+                if !self.guard.sync(self.apps.as_ref().unwrap(), &self.pass) {
+                    return Ok(
+                        "Saved locally. System locks still use the previous rules. Choose Repair system locks.",
+                    );
+                }
                 Ok("Launcher rules updated.")
             }
             _ => {

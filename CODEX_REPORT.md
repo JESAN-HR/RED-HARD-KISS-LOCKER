@@ -1,4 +1,38 @@
-# RED-HARD-KISS-LOCKER · kiss 0.3 Linux DEB
+# RED-HARD-KISS-LOCKER · kiss 0.4 Linux DEB
+
+**31 December 2026 · Local unsigned test build** · [Install and test](docs/APP-LOCKS.md) · [Screenshots](docs/GALLERY.md) · [Rollback](docs/UNINSTALL.md)
+
+The previous service watched only Brave. A Firefox selection created a shortcut and left external launches unrestricted. This version replaces the separate browser control with a per-account service that takes the saved selections and checks fresh executions of the program files it can verify. Use the DEB in `dist/linux-test/kiss-0.4`. The portable formats do not install a system service.
+
+~~~text
+7bff25ebe99e3162d3786d74f7fb01c6a9700c6705a87bbe608847324e2b3a94  RED-HARD-KISS-LOCKER-kiss-0.4-implementation
+3c0ba62c805e2e3045526d02ee1c9398d5282876097fab68dfc7e4c709780edd  RED-HARD-KISS-LOCKER-amd64.deb
+~~~
+
+### What changed
+
+- Select multiple installed applications by name and choose **Enable system locks**. Administrator approval is required to configure the service. Subsequent rule changes authenticate against the KISS launcher credential. Check each row for **System locked**. Unsupported selections remain shortcuts.
+- The daemon resolves eligible, system-installed desktop entries to dedicated executable files. It checks native files, common wrappers, Snap revisions and the current Snap target. It refreshes watches, tracks file identity and checks the requester again before authorizing a single execution.
+- A socket activates an opaque password window in the user's desktop session, including when the main KISS window is closed. The daemon verifies the KISS password locally. It never asks for a login password during the launch. A separate verifier snapshot lets the service continue after deletion of user preferences. An administrator can repair or remove the snapshot.
+- No vault format, vault credential or recovery procedure changed. A vault encrypts only imported copies. Browser data and files outside a vault remain readable.
+
+### Review and validation
+
+- Formatting, strict release Clippy, all 28 default Rust tests, the release build and the offline demo passed. The separately invoked read-only discovery test found eligible executable files for 40 of 41 filtered system entries on the test desktop. The user-writable Android Studio installation was excluded. This check measured file discovery only.
+- In a disposable kernel VM the actual Firefox executable from the local Snap was blocked on cancellation and printed its version after the scripted responder supplied the correct KISS credential. A separate test rejected a different password. The VM also exercised direct execution, PATH lookup, a wrapper, a second Firefox image, Brave, unrelated native fixtures, other UIDs, file replacement, a new revision, authenticated rule removal and missing-prompt denial. The VM had no host home or network.
+- The Ubuntu systemd test initially rejected valid launches as well as invalid ones. A 0600 user socket prevented the restricted service from connecting. The revised socket is writable inside a 0700 user runtime directory. The service retains its limited capabilities. Both endpoints verify kernel peer credentials.
+- A repeat run in an isolated Ubuntu 24.04.5 guest verified the session socket with the restricted service and a scripted user-side password responder. The wrong KISS credential denied a synthetic calculator (exit 126), a correct credential allowed a second executable (exit 0), and a wrong credential denied a symlink to it (exit 126). Disabling the service restored both programs. This test used the revised socket and the development guard before the last discovery and diagnostics edits. The final packaged guard was separately tested in the kernel VM with Firefox.
+- The DEB passed archive and dependency checks, CLI demos, an isolated install, removal, reinstall and an upgrade from kiss 0.3. A service recorder verified retirement of the old unit without automatic enrollment. A synthetic vault marker survived. The launcher and standalone prompt were tested on disposable displays. The prompt test exercised cancellation, retry and a successful response using a private socket pair.
+- Packaged UI checks passed on Xvfb, composited X11, Weston, KWin X11, KWin Wayland and the opaque fallback. They covered the warning, profile setup, PIN change, reset, vault operations, cancellation, live opacity, opaque credential screens, click handling and KWin X11 blur. Windows GNU cross-target Clippy passed. No native Windows execution is implied.
+- An extracted offline source build passed the wrapper rejection checks, five shared library tests, Android unit tests, lint, debug assembly, APK verification and both native alignment checks. The final archive also includes the corrected isolated dpkg harness and updated documentation. No installed Android session was tested.
+- The source and review ZIPs contain 192 and 77 entries respectively. They were checked against working-tree bytes, file modes where applicable, CRCs, internal links, the implementation identifier, the saved glass capture matrix and adjacent SHA-256 files.
+- The packaged GUI requires glibc 2.35. The AppImage extraction and portable archive were checked locally. Previous packages and the public release candidate were left untouched. No live host policy was applied and nothing was published.
+
+### Limits
+
+A fully installed graphical Snap session, real graphical administrator approval, graphical login after reboot and live package refresh remain unverified. The service covers selected files while active. It cannot reliably block existing processes, D-Bus activation of an existing instance, copies, alternate interpreters, arbitrary wrappers, Flatpak dispatch, administrators or a compromised desktop. A running application can re-execute the same file internally. There is a refresh interval after replacements. The independent shortcut check can cause a second prompt when launching inside KISS. The [Linux guide](docs/APP-LOCKS.md) covers recovery and test steps.
+
+## Historical kiss 0.3 Linux DEB
 
 **31 December 2026 · Local unsigned test build.** [Test instructions](docs/BRAVE.md) · [Screenshot](docs/GALLERY.md) · [Uninstall](docs/UNINSTALL.md). Use the DEB in `dist/linux-test/kiss-0.3`, version `0.1.0~alpha3`. The previously staged alpha and kiss 0.2 downloads do not include this service.
 

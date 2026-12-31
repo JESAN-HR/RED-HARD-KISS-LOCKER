@@ -2,7 +2,7 @@
 
 An offline, password-protected app launcher and encrypted file vault for Linux, Windows and Android. Rust powers the native desktop interface and the vault used by the Kotlin Android app.
 
-PIN shortcuts check apps opened through KISS. The local Linux DEB also offers an optional [Brave system lock](docs/BRAVE.md). The vault encrypts copies of files you import.
+PIN shortcuts check apps opened through KISS. The local Linux DEB also offers optional [system locks for selected Linux apps](docs/APP-LOCKS.md). The vault encrypts copies of files you import.
 
 > [!WARNING]
 > **Experimental alpha. Use disposable files.** If you lose both your vault password and recovery key, the maintainers cannot restore access. Reinstalling the app or operating system will not decrypt your files. Save the key separately and test an external encrypted backup before uninstalling or clearing storage.
@@ -13,9 +13,9 @@ PIN shortcuts check apps opened through KISS. The local Linux DEB also offers an
 
 [Downloads](#downloads) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Security](#security) · [Source builds](#source-builds)
 
-![Linux test build with the optional Brave system lock turned off and PIN shortcuts below](docs/evidence/brave-system-lock.png)
+![The KISS password window for a Firefox launch in a disposable display](docs/evidence/kiss-prompt.png)
 
-**Local Linux preview · kiss 0.3** — Install the new DEB, quit Brave and choose **Applications → Protect Brave**. Approve the system request and wait for **Watching Brave**. The Linux password prompt applies to new browser executions for your account. Existing windows and browser data are outside its scope. [Test and remove the lock](docs/BRAVE.md). The alpha download links below refer to the earlier release candidate.
+**Local Linux preview · kiss 0.4** — Select apps under **Applications**, choose **Enable system locks** and approve service setup in Ubuntu. Wait for **System locked** on each row. Fresh launches of watched executables ask for your KISS password. Existing windows remain usable. [Install, test and remove the lock](docs/APP-LOCKS.md). The alpha links below refer to an older candidate.
 
 Choose the half-shaded circle beside **Lock now** to adjust Glass Mode from 20% to 100%. Reset restores 85%. Preferences stay on the device. Compatible desktops can blur the background. Password and key screens become opaque. Android blends colors inside the app without an overlay.
 
@@ -80,11 +80,11 @@ These are real Linux sessions with synthetic files. [View the gallery and native
 | Migrate to a fresh vault and data key | Desktop tested | Built, untested | Use a verified backup on desktop |
 | Glass and optional blur | X11 and Wayland tested, KWin X11 blur tested | DWM untested | In-app blending only |
 | Biometrics | Unsupported | Optional Hello launch check, untested | Strong biometric file listing, device test pending |
-| OS enforcement | Separate-account lab fixture only | Read-only AppLocker preview | Unsupported |
+| OS enforcement | Optional [per-app execution guard](docs/APP-LOCKS.md) in kiss 0.4 DEB | Read-only AppLocker preview | Unsupported |
 
 ## Security
 
-No hosted backend is required. The app does not escrow keys. A document provider you select may synchronize files independently. A launcher cannot prevent direct access, stop already running applications or protect a shared unlocked account. There has been no independent security audit.
+No hosted backend is required. The app does not escrow keys. A document provider you select may synchronize files independently. Ordinary shortcuts cover only launches inside KISS. The Linux guard checks selected program files while running. Existing processes and a compromised user session remain outside its scope. There has been no independent security audit.
 
 [Threat model](docs/THREAT-MODEL.md) · [Private reporting guidance](SECURITY.md) · [Known issues](KNOWN_ISSUES.md) · [Backup and removal](docs/UNINSTALL.md)
 

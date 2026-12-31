@@ -1,6 +1,14 @@
 # Linux desktop gallery
 
-### Linux preview · kiss 0.3
+### Linux preview · kiss 0.4
+
+The DEB running in a disposable display. The first capture uses synthetic saved entries before service enrollment. The second is the packaged prompt with an isolated socket peer.
+
+![Linux application locks before setup](evidence/kiss-app-locks.png)
+
+![Opaque one-time KISS password prompt](evidence/kiss-prompt.png)
+
+### Historical Linux preview · kiss 0.3
 
 The new DEB interface in an isolated display before enrollment. The system control is separate from PIN shortcuts.
 

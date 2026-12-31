@@ -1,0 +1,12 @@
+[Unit]
+Description=KISS password prompt for this desktop session
+ConditionPathExists=/etc/systemd/system/multi-user.target.wants/rhk-guard@%U.service
+
+[Socket]
+ListenStream=%t/rhk-prompt.sock
+# The parent is the private user runtime directory. The guard has directory
+# search capability but no write override. The prompt requires a UID 0 peer.
+SocketMode=0666
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes

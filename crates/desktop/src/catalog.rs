@@ -159,7 +159,7 @@ mod platform {
         {
             return None;
         }
-        let command = field("Exec");
+        let command = locker::guard::desktop_command(field("Exec"))?;
         let (exe, rest) = if let Some(q) = command.strip_prefix('"') {
             q.split_once('"')?
         } else {
@@ -171,7 +171,7 @@ mod platform {
         // arguments, environment assignments, URLs or shell expressions to a process.
         if !rest
             .split_ascii_whitespace()
-            .all(|s| matches!(s, "%U" | "%u" | "%F" | "%f" | "--force-user-env"))
+            .all(|s| matches!(s, "%U" | "%u" | "%F" | "%f" | "--" | "--force-user-env"))
         {
             return None;
         }
@@ -232,6 +232,14 @@ mod platform {
                 ]
                 .map(PathBuf::from),
             );
+        }
+        let snap_dir = PathBuf::from("/var/lib/snapd/desktop/applications");
+        if dirs
+            .iter()
+            .any(|dir| dir == Path::new("/usr/share/applications"))
+            && !dirs.contains(&snap_dir)
+        {
+            dirs.push(snap_dir);
         }
         let bins: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
         let desktops: Vec<_> = env::var("XDG_CURRENT_DESKTOP")

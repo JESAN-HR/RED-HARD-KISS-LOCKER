@@ -127,11 +127,16 @@ echo RHK_READY
             fs(f"write {exe} /opt/{exe}")
             fs(f"set_inode_field /opt/{exe} mode 0100755")
     if os.environ.get("RHK_GUEST_GUARD"):
+        (work/"profile").write_bytes(subprocess.check_output([root/"target/release/examples/guest","fixture"]))
+        (work/"prompt").write_text((root/"scripts/release/rhk-prompt@.service").read_text().replace(
+            "/usr/bin/red-hard-kiss-locker --authorize", "/usr/bin/python3 /rhk-session-agent.py"))
         for source, dest in [
             (Path(os.environ["RHK_GUEST_GUARD"]), "/rhk-guard"),
-            (root/"scripts/brave-guest-agent.py", "/rhk-session-agent.py"),
-            (root/"scripts/release/rhk-brave@.service", "/etc/systemd/system/rhk-brave@.service"),
-            (root/"scripts/release/org.rhk.locker.policy", "/usr/share/polkit-1/actions/org.rhk.locker.policy")
+            (root/"scripts/guard-guest-agent.py", "/rhk-session-agent.py"),
+            (root/"scripts/release/rhk-guard@.service", "/etc/systemd/system/rhk-guard@.service"),
+            (root/"scripts/release/rhk-prompt.socket", "/rhk-prompt.socket"),
+            (work/"prompt", "/rhk-prompt@.service"),
+            (work/"profile","/fixture")
         ]:
             local=work/Path(dest).name
             local.write_bytes(source.read_bytes())
@@ -139,10 +144,13 @@ echo RHK_READY
         (work/"login").write_text((work/"login").read_text().replace("After=rhk-fixture.service",
             "Wants=dbus.service systemd-logind.service polkit.service systemd-user-sessions.service\n"
             "After=rhk-fixture.service dbus.service systemd-logind.service polkit.service systemd-user-sessions.service"))
-        (work/"prepare").write_text((work/"prepare").read_text().replace("echo RHK_READY","""mkdir -p /usr/lib/red-hard-kiss-locker /opt/brave.com/brave
-install -m755 /rhk-guard /usr/lib/red-hard-kiss-locker/rhk-brave-guard
-install -m755 /usr/bin/true /opt/brave.com/brave/brave
-ln -s /opt/brave.com/brave/brave /usr/bin/brave
+        (work/"prepare").write_text((work/"prepare").read_text().replace("echo RHK_READY","""mkdir -p /usr/lib/red-hard-kiss-locker /usr/share/applications /usr/lib/systemd/user
+install -m755 /rhk-guard /usr/lib/red-hard-kiss-locker/rhk-guard
+install -m644 /rhk-prompt.socket /rhk-prompt@.service /usr/lib/systemd/user/
+for exe in calculator reader; do
+    install -m755 /usr/bin/true /usr/bin/$exe
+    printf '[Desktop Entry]\\nType=Application\\nName=%s\\nExec=%s\\n' "$exe" "$exe" >/usr/share/applications/$exe.desktop
+done
 echo RHK_READY"""))
         for local,dest in [("prepare","/rhk-prepare"),("login","/etc/systemd/system/rhk-login.service")]:
             fs(f"rm {dest}")
@@ -213,39 +221,21 @@ def trial(vm, password):
         check("Export matches byte for byte" in run("/opt/rhk demo", timeout=650), "CLI demo failed")
         print("PASS signed guest CLI demo and GUI loader check")
     if os.environ.get("RHK_GUEST_GUARD"):
-        run("systemctl is-active dbus polkit systemd-logind")
-        run("pkaction --action-id org.rhk.locker.open-brave --verbose")
-        run("brave")
-        run("sudo systemctl enable --now rhk-brave@20000.service", timeout=240)
-        run("sleep 3; systemctl is-active rhk-brave@20000.service; cat /run/rhk-brave-20000/marked")
-        run("loginctl list-sessions --no-legend --no-pager; id; cat /proc/$$/sessionid")
-        # A pkttyagent registered only for the shell does not cover a child exec.
-        # Register Polkit's stock text listener for the session, like a desktop agent.
-        run("ln -s /usr/bin/brave /tmp/browser-shortcut")
-        vm.sendline("set +m; python3 /rhk-session-agent.py </dev/tty >/dev/tty 2>&1 & agent=$!")
-        vm.expect_exact("SESSION_AGENT_READY", timeout=90)
-        run("kill -0 $agent")
-        for command, accept in (("brave", True), ("/opt/brave.com/brave/brave", False),
-                                ("/tmp/browser-shortcut", True)):
-            vm.sendline(command+"; echo __STATUS__$?")
-            outcome=vm.expect([r"Password:", r"__STATUS__(\d+)"], timeout=100)
-            if outcome:
-                print(vm.before[-600:])
-                run("sudo journalctl --no-pager -n 25 -u rhk-brave@20000.service -u polkit.service")
-                raise RuntimeError("No system password challenge")
-            vm.sendline(password if accept else secrets.token_hex(14))
-            index=vm.expect([r"__STATUS__(\d+)", r"Password:"],timeout=90)
-            while index:
-                check(not accept, "Valid password rejected")
-                vm.sendline(secrets.token_hex(14))
-                index=vm.expect([r"__STATUS__(\d+)", r"Password:"],timeout=90)
-            status=int(vm.match.group(1))
-            vm.expect_exact("LAB> ",timeout=90)
-            check(status==(0 if accept else 126),f"unexpected browser exit {status}")
-            print("PASS real Polkit password", "accepted" if accept else "rejected")
-        run("kill $agent; sudo systemctl disable --now rhk-brave@20000.service", timeout=240)
-        run("brave")
-        print("PASS native Ubuntu guard and rollback with disposable executable")
+        run("calculator")
+        run("sudo env PKEXEC_UID=20000 /usr/lib/red-hard-kiss-locker/rhk-guard apply < /fixture",timeout=240)
+        run("systemctl --user daemon-reload && systemctl --user start rhk-prompt.socket",timeout=200)
+        run("sleep 2; systemctl is-active rhk-guard@20000.service; ls -l /run/user/20000/rhk-prompt.sock /run/rhk-guard-20000/control")
+        run("test $(stat -c %a /run/user/20000) = 700 && test $(stat -c %a /run/user/20000/rhk-prompt.sock) = 666")
+        run("ln -s /usr/bin/reader /tmp/shortcut")
+        for command,accept in (("calculator", False),("/usr/bin/reader", True),("/tmp/shortcut", False)):
+            run("echo "+("yes" if accept else "no")+" >/tmp/answer")
+            status=run(command,None,timeout=180)
+            if status!=(0 if accept else 126):
+                run("sudo journalctl --no-pager -n 40 -u rhk-guard@20000.service; journalctl --user --no-pager -n 40; systemctl --user status rhk-prompt.socket --no-pager")
+                raise RuntimeError("Unexpected KISS authorization result")
+        run("sudo env PKEXEC_UID=20000 /usr/lib/red-hard-kiss-locker/rhk-guard off",timeout=200)
+        run("calculator && reader")
+        print("PASS Ubuntu system service, real user socket activation, correct and incorrect KISS credential, rollback")
         return
     run("sudo /opt/lab/policy preview")
     baseline = run("getfacl -cn "+target)

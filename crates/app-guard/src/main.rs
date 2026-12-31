@@ -1,6 +1,8 @@
-//! Opt-in, per-account Linux execution check for the installed Brave stable browser.
+//! Opt-in, per-account Linux execution check for selected installed applications.
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod targets;
 
 #[cfg(target_os = "linux")]
 fn main() -> std::io::Result<()> {
@@ -9,6 +11,6 @@ fn main() -> std::io::Result<()> {
 
 #[cfg(not(target_os = "linux"))]
 fn main() {
-    eprintln!("Brave system lock requires Linux");
+    eprintln!("Application locks require Linux");
     std::process::exit(1);
 }

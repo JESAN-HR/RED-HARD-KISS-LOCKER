@@ -4,7 +4,7 @@ set -eu
 export CARGO_TARGET_DIR="$CARGO_TARGET_DIR-linux"
 mkdir -p "${RHK_RELEASE_WORK:-$PWD/.tools/public-alpha}/linux" "${RHK_LINUX_OUT:-$PWD/dist/github-alpha/private/LINUX}"
 a="${RHK_RELEASE_WORK:-$PWD/.tools/public-alpha}"
-for p in red-hard-kiss-locker locker rhk-brave-guard; do
+for p in red-hard-kiss-locker locker rhk-guard; do
  x=$p; if [ "$p" = locker ]; then x=rhk; fi
  cargo rustc --offline --locked --release -p "$p" --bin "$x" -- -C linker="$PWD/scripts/release/linker.sh" -C linker-flavor=gcc
  cp "$CARGO_TARGET_DIR/release/$x" "$a/linux/"
@@ -20,11 +20,13 @@ app="$a/AppDir"
 tarbase="$a/portable/$n"
 mkdir -p "$d"/{DEBIAN,usr/bin,usr/share/{applications,icons/hicolor/{scalable,256x256}/apps,doc/red-hard-kiss-locker}} "$app" "$tarbase"
 install -m 755 "$a/linux/"{red-hard-kiss-locker,rhk} "$d/usr/bin/"
-install -Dm755 "$a/linux/rhk-brave-guard" "$d/usr/lib/$id/rhk-brave-guard"
-install -Dm644 scripts/release/rhk-brave@.service "$d/usr/lib/systemd/system/rhk-brave@.service"
-install -Dm644 scripts/release/org.rhk.locker.policy "$d/usr/share/polkit-1/actions/org.rhk.locker.policy"
+install -Dm755 "$a/linux/rhk-guard" "$d/usr/lib/$id/rhk-guard"
+install -Dm644 scripts/release/rhk-guard@.service "$d/usr/lib/systemd/system/rhk-guard@.service"
+mkdir -p "$d/usr/lib/systemd/user/sockets.target.wants"
+install -m644 scripts/release/rhk-prompt{.socket,@.service} "$d/usr/lib/systemd/user/"
+ln -sfn ../rhk-prompt.socket "$d/usr/lib/systemd/user/sockets.target.wants/rhk-prompt.socket"
 for hook in postinst prerm postrm; do
-    install -m755 "scripts/release/brave-$hook.sh" "$d/DEBIAN/$hook"
+    install -m755 "scripts/release/guard-$hook.sh" "$d/DEBIAN/$hook"
 done
 install -m 644 "$a/$id.svg" "$d/usr/share/icons/hicolor/scalable/apps/"
 install -m 644 "$a/$id.png" "$d/usr/share/icons/hicolor/256x256/apps/"
@@ -57,8 +59,8 @@ Recommends: xdg-desktop-portal
 Description: Offline encrypted vault and authenticated launcher (alpha)
  Includes an eframe desktop interface and the rhk command-line utility.
  Requires a graphical session with OpenGL for the desktop interface.
- Optional Brave system lock uses Linux execution checks and Polkit.
- Other PIN shortcuts apply only inside the launcher.
+ Optional app locks use Linux execution checks and your KISS password.
+ Unsupported applications remain explicitly marked as shortcuts.
 END
 (cd "$d"; find usr -type f -print0 | sort -z | xargs -0 md5sum >DEBIAN/md5sums)
 dpkg-deb --build --root-owner-group -Zxz -z6 "$d" "$out/$n-amd64.deb"

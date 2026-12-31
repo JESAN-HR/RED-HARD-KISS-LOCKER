@@ -1804,6 +1804,7 @@ dependencies = [
  "chacha20poly1305",
  "getrandom 0.3.4",
  "hex",
+ "libc",
  "rpassword",
  "serde",
  "serde_json",
@@ -2657,10 +2658,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "rhk-brave-guard"
+name = "rhk-guard"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "locker",
+ "serde_json",
 ]
 
 [[package]]

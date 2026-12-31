@@ -1,0 +1,11 @@
+[Unit]
+Description=KISS single application launch prompt
+
+[Service]
+ExecStart=/usr/bin/red-hard-kiss-locker --authorize
+StandardInput=socket
+StandardOutput=null
+StandardError=journal
+NoNewPrivileges=yes
+LimitCORE=0
+RuntimeMaxSec=70

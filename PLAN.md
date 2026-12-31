@@ -2,6 +2,15 @@
 
 **30 December 2026 · Offline alpha.** Continue from the existing Rust workspace and Kotlin app. Preserve GPL-3.0-only licensing, the v1 file format, recovery compatibility, launcher separation and the live glass interface. Use synthetic data and disposable guests. Do not apply OS policies on the host.
 
+## Local Linux preview · kiss 0.4 · 31 December 2026
+
+- [x] Replace the browser-specific service with [selection-based execution controls](docs/APP-LOCKS.md). Show the per-app kernel watch state. Preserve authenticated shortcuts and vault compatibility.
+- [x] Use the launcher verifier on new execution requests. Add a separate opaque KISS password window and keep administrative service configuration separate.
+- [x] Exercise prompt cancellation and wrong input, direct Firefox launch, multiple apps, account isolation, rule authentication and rollback in disposable displays and kernel guests.
+- [x] Rebuild and verify the DEB, tarball, AppImage, GUI and checksums under `dist/linux-test/kiss-0.4`. Check isolated dpkg upgrade, removal, reinstall, virtual displays, Windows cross-target Clippy, extracted-source Android build, and both ZIP inventories.
+- [x] Confirm the revised session socket on Ubuntu 24.04.5 with the restricted service capability set. Deny a wrong password, allow a correct one, challenge a symlink again and verify service removal restores both executables.
+- [ ] Test complete graphical Snap sessions, running-instance activation, desktop login, reboot and package upgrades in a disposable graphical Ubuntu installation. Keep external publication on hold.
+
 ## Local Linux preview · kiss 0.3 · 31 December 2026
 
 - [x] Distinguish PIN shortcuts from a kernel-level check for the installed Brave Stable binary. Show detected status and require explicit system administrator approval for activation and removal.

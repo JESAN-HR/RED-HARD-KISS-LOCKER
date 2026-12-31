@@ -3,9 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export RHK_SYSROOT="${RHK_SYSROOT:-$PWD/.tools/alpha/jammy/root}"
-export RHK_RELEASE_WORK="${RHK_RELEASE_WORK:-$PWD/.tools/brave-test/packages}"
-export RHK_LINUX_OUT="${RHK_LINUX_OUT:-$PWD/dist/linux-test/kiss-0.3}"
-export RHK_DEB_VERSION="${RHK_DEB_VERSION:-0.1.0~alpha3}"
+export RHK_RELEASE_WORK="${RHK_RELEASE_WORK:-$PWD/.tools/app-lock/packages}"
+export RHK_LINUX_OUT="${RHK_LINUX_OUT:-$PWD/dist/linux-test/kiss-0.4}"
+export RHK_DEB_VERSION="${RHK_DEB_VERSION:-0.1.0~alpha4}"
 mkdir -p "$RHK_RELEASE_WORK" "$RHK_LINUX_OUT"
 cp "${RHK_RUNTIME:-$PWD/.tools/public-alpha/runtime-x86_64}" "$RHK_RELEASE_WORK/runtime-x86_64"
 scripts/release/prepare.sh

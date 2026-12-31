@@ -1,4 +1,6 @@
-# Brave system lock · kiss 0.3 Linux test build
+# Historical Brave system lock · kiss 0.3 Linux test build
+
+This page applies only to kiss 0.3. See [the current Linux guide](APP-LOCKS.md).
 
 **Use a disposable desktop account first.** This experimental feature protects new executions of installed Brave Stable for one Linux account. Keep a separate working administrator login available. It runs offline. The DEB ships the service and its Polkit action. Installing the package does not enroll any accounts.
 
