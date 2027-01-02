@@ -50,6 +50,14 @@ On Ubuntu, close a protected app and start it again from the terminal. Even with
 
 ## Quick start
 
+### Test Android App Guard locally
+
+The **0.1.1 test APK** adds optional protection when selected apps come to the foreground. Open **Applications → Enable App Guard**, review the disclosure, enter your KISS PIN and enable **KISS App Guard** in Android Accessibility settings. Unlock KISS again and look for **App Guard on**. Use **Select applications → Protect app** to add a supported app with a fresh PIN. The app starts before the prompt. Read the [setup and limitations](docs/ANDROID-GUARD.md) before testing.
+
+### Test Windows window protection locally
+
+In the **kiss 0.6 test build**, go to **Applications → Add → Enable window guard** and confirm with your KISS PIN. The guard minimizes supported windows after they appear and requests a PIN to restore them. Processes can run before authentication. Close KISS with **X** to keep the guard in the system tray. Double-click the red padlock to reopen it or right-click **Exit KISS…** and enter your KISS PIN to quit. The older public Windows build only guards KISS shortcuts. See the [Windows test and recovery guide](docs/WINDOWS-GUARD.md).
+
 ### Ask for a PIN on Ubuntu
 
 After [verifying the download](INSTALLATION.md), run these commands in the folder containing the DEB.
@@ -103,7 +111,7 @@ These are real Linux captures with synthetic data. Android blends colors inside 
 | Migrate to a fresh vault and data key | Desktop tested | Built, untested | Use a verified backup on desktop |
 | Glass and optional blur | X11 and Wayland tested, KWin X11 blur tested | DWM untested | In-app blending only |
 | Biometrics | Unsupported | Optional Hello launch check, untested | Strong biometric file listing, device test pending |
-| OS enforcement | Optional [per-app execution guard](docs/APP-LOCKS.md) in the DEB | Shortcut only | Unsupported |
+| OS enforcement | Optional [per-app execution guard](docs/APP-LOCKS.md) in the DEB | [Optional window guard](docs/WINDOWS-GUARD.md) in the local preview, after execution | Optional [App Guard](docs/ANDROID-GUARD.md) on foreground changes in 0.1.1 |
 
 ## Security
 

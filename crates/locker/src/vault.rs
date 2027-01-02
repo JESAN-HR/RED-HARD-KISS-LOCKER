@@ -462,6 +462,10 @@ impl Vault {
         mut h: Header,
         append: impl FnOnce(&mut File, &mut Encoder, &Header) -> Result<()>,
     ) -> Result<()> {
+        // MoveFileEx cannot reliably replace a file while its old handle is
+        // open. Serialize Windows writers across the close/rename boundary.
+        #[cfg(windows)]
+        let _writer = windows_writer(&self.path)?;
         let mut f = self.current(true)?;
         let path = self.path.clone();
         stage(&path, true, |out| {
@@ -472,6 +476,8 @@ impl Vault {
             })?;
             append(out, &mut enc, &h)?;
             finish(out, enc, &h)?;
+            #[cfg(windows)]
+            drop(f);
             self.active()
         })?;
         self.header = h;
@@ -479,9 +485,43 @@ impl Vault {
     }
 }
 
+// A single short, fixed name avoids MAX_PATH growth and aliasing between
+// different spellings of a vault. Only a freshly created, empty lock can be
+// deleted on close. An existing file is never opened, truncated or removed.
+#[cfg(windows)]
+fn windows_writer(path: &Path) -> Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_FLAG_DELETE_ON_CLOSE: u32 = 0x0400_0000;
+    crate::storage::checked(path)?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_DELETE_ON_CLOSE)
+        .open(path.with_file_name(".rhk-v1-writer.lock"))
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => Error::Locked,
+            _ => Error::Io(e),
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[cfg(windows)]
+    fn windows_writer_excludes_concurrency_and_preserves_existing_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("sample.rhk");
+        let marker = temp.path().join(".rhk-v1-writer.lock");
+        let lock = windows_writer(&path).unwrap();
+        assert!(windows_writer(&path).is_err());
+        drop(lock);
+        assert!(!marker.exists());
+        std::fs::write(&marker, b"sentinel").unwrap();
+        assert!(windows_writer(&path).is_err());
+        assert_eq!(std::fs::read(&marker).unwrap(), b"sentinel");
+    }
     #[test]
     fn verified_migration_is_independent_and_keeps_original() {
         let dir = tempfile::tempdir().unwrap();

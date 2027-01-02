@@ -2586,6 +2586,7 @@ dependencies = [
  "wayland-protocols-plasma",
  "windows",
  "windows-future",
+ "windows-sys 0.61.2",
  "x11rb",
  "zeroize",
 ]

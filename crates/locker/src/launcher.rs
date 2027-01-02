@@ -38,6 +38,8 @@ pub struct Launcher {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reset: Option<ResetVerifier>,
     targets: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    window_guard: bool,
     history: Option<Vec<(u64, bool)>>,
     #[serde(skip)]
     retry: Retry,
@@ -58,6 +60,7 @@ impl Launcher {
             salt,
             verifier: *argon_key(pass.as_bytes(), &salt, 3)?,
             targets: vec![],
+            window_guard: false,
             history: None,
             retry: Retry::default(),
         })
@@ -86,6 +89,7 @@ impl Launcher {
         if current.salt != self.salt
             || current.verifier != self.verifier
             || current.reset != self.reset
+            || current.window_guard != self.window_guard
             || current.targets != self.targets
         {
             return Err(Error::Locked);
@@ -150,6 +154,7 @@ impl Launcher {
             salt: self.salt,
             verifier: self.verifier,
             targets: self.targets.clone(),
+            window_guard: false,
             reset: None,
             history: None,
             retry: Retry::default(),
@@ -158,6 +163,25 @@ impl Launcher {
     #[cfg(target_os = "linux")]
     pub fn generation(&self) -> [u8; 16] {
         self.salt
+    }
+
+    pub fn window_guard(&self) -> bool {
+        self.window_guard
+    }
+
+    pub fn set_window_guard(&mut self, path: &Path, pass: &str, enabled: bool) -> Result<()> {
+        self.verify(pass)?;
+        self.check_current(path)?;
+        if enabled && self.targets.is_empty() {
+            return Err(Error::Selection);
+        }
+        let old = self.window_guard;
+        self.window_guard = enabled;
+        if let Err(e) = self.save(path, true) {
+            self.window_guard = old;
+            return Err(e);
+        }
+        Ok(())
     }
 
     pub fn targets(&self) -> &[PathBuf] {
@@ -182,6 +206,9 @@ impl Launcher {
             return Err(Error::Selection);
         }
         self.targets.remove(index);
+        if self.targets.is_empty() {
+            self.window_guard = false;
+        }
         Ok(())
     }
     pub fn verify(&mut self, pass: &str) -> Result<()> {
@@ -256,4 +283,30 @@ pub fn target(p: &Path) -> Result<PathBuf> {
         return Ok(p.to_owned());
     }
     Ok(exe)
+}
+
+#[cfg(test)]
+mod window_preference_tests {
+    use super::*;
+    #[test]
+    fn guard_is_opt_in_authenticated_and_bound_to_current_profile() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("launcher.json");
+        let mut a = Launcher::new("test password").unwrap();
+        a.add(&std::env::current_exe().unwrap()).unwrap();
+        a.save(&path, false).unwrap();
+        assert!(
+            !std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("window_guard")
+        );
+        let mut stale = Launcher::load(&path).unwrap();
+        assert!(stale.set_window_guard(&path, "wrong", true).is_err());
+        assert!(!Launcher::load(&path).unwrap().window_guard());
+        a.set_window_guard(&path, "test password", true).unwrap();
+        assert!(Launcher::load(&path).unwrap().window_guard());
+        assert!(stale.check_current(&path).is_err());
+        a.remove(0).unwrap();
+        assert!(!a.window_guard());
+    }
 }

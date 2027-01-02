@@ -1,3 +1,64 @@
+# RED-HARD-KISS-LOCKER · kiss 0.6 local test builds
+
+## Android App Guard · 2 January 2027
+
+The signed Android 0.1.1 APK (version code 2) fixes the first-run setup form and adds an optional [foreground app guard](docs/ANDROID-GUARD.md). The service uses window-state package names and a private KISS PIN activity. It requests no view-tree access, gesture control, overlays or Internet permission. The existing launcher and vault credentials remain separate. No release was published.
+
+A new PIN immediately showed the app selector. Lock now and a cold restart required the PIN. The first test build sometimes cancelled a valid PIN during input-window changes. The final build preserves the pending request through transient events and rejects stale results. Direct launch, app drawer, Android Recents, an alarms intent and a local notification all brought up the Clock challenge. A second selected package, Contacts, also prompted. Settings remained available. Wrong PIN, correct retry, cancellation, return after Home, disable authentication and emulator reboot were exercised. Android's UI dump utility can temporarily disconnect Accessibility services, so foreground activity and PIN outcomes were checked separately.
+
+Tests used disposable data, Android 15 AOSP x86-64 and airplane mode. All 23 tests in each variant and debug and release lint passed. The unsigned bundle, debug and release packages passed validation. The delivered APK matched its installed bytes and the previous release certificate. Both native ABIs passed alignment and JNI checks. No KISS crash or ANR was observed. Actual ARM64 hardware, biometric sensors, other OS versions and manufacturer-specific behavior remain unverified. Apps run before the prompt. Previews, background work, multi-window, missed events and disabled services remain outside guaranteed coverage.
+
+```text
+6eed16706c4f7affad1878e95e2f9929e5d0e9a89f64e880af76e9c57f2be437  RED-HARD-KISS-LOCKER-kiss-0.6-android-implementation
+d3a5fd6666a6e354c9e68c5637c3c8465af747cbf21d6c99da7bee18d9bc5b1f  RED-HARD-KISS-LOCKER-0.1.1-guard.apk
+```
+
+## Earlier Windows preview · kiss 0.6
+
+**1 January 2027 · Test builds only.** The embedded application version is still 0.1.0-alpha. No tag, publication, policy change or signing action was performed for distribution. Previous reports below describe older builds.
+
+## System tray update · 1 January 2027
+
+The local x64 Setup build now puts the active guard in the notification area on close. Double-click reopens KISS. The right-click menu offers Open KISS, Lock now, Settings and Exit KISS. The [exit prompt](docs/evidence/windows-tray-exit-wine.png) checks the current launcher profile and requires a fresh KISS PIN. Cancellation and wrong PIN keep the guard active. A failed tray registration falls back to the taskbar. Task Manager and OS shutdown can still end the process.
+
+- All 14 host desktop tests and 14 Windows desktop tests passed, including fresh exit verification, stale profile rejection and revocation of window approvals. The separate Win32 integration test and its child fixture passed under Wine. Windows Clippy passed with warnings denied.
+- On a disposable Wine desktop, the sign-in flag hid the GUI. A synthetic direct launch triggered the prompt and the correct PIN restored the window and hid KISS. Silent Setup installed the same GUI bytes. Mouse testing confirmed tray reopening, Settings, Lock now and the Exit prompt. Alt+F4 returned to the tray. Wrong PIN kept the process alive, Escape cancelled exit and correct PIN exited. Silent uninstall retained an unrelated test file.
+- The tray menu keyboard accelerator did not open the prompt in the Wine harness. The mouse path passed. Native Windows 10/11, Explorer restart, overflow behavior and an actual sign-in remain untested. The sign-in window may briefly appear during startup. The installer is unsigned. Earlier checks below describe the preceding preview.
+
+```text
+ac0b0263824ee86febfe379526c8c94991c81e109a1831ed6cc2ae5538cb6107  RED-HARD-KISS-LOCKER-kiss-0.6-tray-implementation
+4b58d74a7bfa3a734362978e960b859aae400577509588a5017a5de99bf63f82  RED-HARD-KISS-LOCKER-SETUP.exe
+```
+
+## What to test
+
+Read the [Windows walkthrough](docs/WINDOWS-GUARD.md) and check the [actual prompt under Wine](docs/evidence/windows-guard-wine.png). Select an application, then enable the window guard using the launcher PIN. The previous Windows build only protected launches from KISS. The new opt-in guard also challenges supported independent windows on the same desktop after launch. The Windows installation is per user. Sign-in startup is an optional setup component. A second KISS launch requests focus on the active instance.
+
+**This is a window privacy feature.** Programs execute before the challenge and may briefly display content. A successful PIN grants one window until observed minimization or disappearance. Switching focus by itself leaves access intact. Unsupported windows, background work, already running browser sessions, other accounts and stopping KISS are outside its protection. This build does not implement Windows kernel execution blocking. The Android version tested at that point was shortcut-only. Linux DEB execution controls are unchanged.
+
+## Review and fixes
+
+- Guard selection uses local executable paths and excludes the OS directory, system tools, KISS itself and packaged WindowsApps paths. The observer matches logon identity, executable path, process creation time, PID and window handle. The PIN stays in the opaque KISS gate. Approving a challenge leaves the launcher locked. An authenticated child launch has one matching ten-second window allowance. Cancellation and the 60-second deadline grant no access.
+- KISS never injects code, terminates the selected program or changes AppLocker or NTFS permissions. The signed-in user can disable monitoring or exit. A per-user installer shortcut can restart the guard if it is still enabled. The uninstaller removes that shortcut. A running instance should be exited before replacing files.
+- The first Wine CLI run failed replacing an open vault during import. The Windows writer now creates a temporary exclusive directory marker and closes the input after authenticating and staging its replacement. The marker covers the close-to-rename interval and deletes on close. A collision fails without overwriting the existing file. Writes in one directory are serialized. Vault version, key derivation, recovery credentials and old launcher profiles remain compatible. Guard enrollment defaults to off.
+- The UI and guide distinguish app execution from window access. Direct launches cannot be guaranteed confidential. Store no sensitive test material in these alpha builds.
+
+## Checks completed
+
+- Rust formatting, strict host and Windows cross-target Clippy, 33 normal host tests, one additional read-only Linux inventory test and the CLI demo passed. The sandboxed socket peer test failed on the virtualized identity, then passed unchanged with the real local socket credentials. Two offline release gate tests passed.
+- Five Windows core tests and four window rule tests passed under Wine 10. A separate Win32 test opened a disposable application directly, checked minimization, wrong PIN, cancellation, correct restore and re-lock on minimizing. A packaged GUI test under Wine, Xvfb and KWin confirmed a synthetic window was minimized before PIN entry and visible afterwards. Bare Xvfb without a window manager did not visually minimize it. A native Windows session was unavailable.
+- Silent NSIS installation under Wine produced a byte-identical GUI. The CLI demo recovered and compared the export byte for byte. Startup without an enabled profile exited. Silent removal left the unrelated sentinel intact. 7-Zip reported no BadCmd, payload comparisons, CRC, icons, version resource and import checks passed. Windows binaries are unsigned. The optional sign-in shortcut was checked in source only. Real browser launches, reboot, Hello and DWM behavior need native testing.
+- Linux DEB, AppImage and tarball checks passed, including desktop metadata, extracted bytes, imports, glibc requirements and APT simulation. DEB and extracted AppImage CLI demos passed. No live service enrollment was performed.
+- Android debug and release each passed 17 JVM tests and lint. A debug APK built with both Rust ABIs passed v2 signature, JNI, byte comparisons and 16 KiB alignment checks. This was regression coverage only. No new Android permissions, production APK or device test are claimed.
+
+Implementation identifier
+
+```text
+adb162238d92b09fc3e0690bc50767fce46ba8a6f7f7c17cd5c3d76e7d125faf  RED-HARD-KISS-LOCKER-kiss-0.6-implementation
+```
+
+---
+
 # RED-HARD-KISS-LOCKER · kiss 0.5
 
 **31 December 2026 · Local candidate for v0.1.0-alpha** · [First run](INSTALLATION.md) · [Coverage](docs/APP-LOCKS.md) · [Screenshots](docs/GALLERY.md)

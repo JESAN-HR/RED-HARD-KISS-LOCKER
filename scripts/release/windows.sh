@@ -30,7 +30,14 @@ Windows execution remains untested. No separate MinGW DLL is required
 by the import tables. No administrator privileges or policy setup needed.
 
 Read DISCLAIMER.md. Keep vaults and backups outside this folder. Use only synthetic data.
-Only launches made through this app are gated. Originals remain readable.
+To guard desktop windows, add a supported application and choose Enable
+window guard. Enter your KISS PIN. Close KISS to keep it in the tray.
+Right-click the tray icon for Open, Lock now, Settings or Exit. Exiting
+requires your KISS launcher PIN. If the tray is unavailable, use the taskbar.
+Windows may show briefly and already execute before minimization. The guard
+does not stop background activity. Minimize or close a window to re-lock it.
+Use Applications > Exit KISS and stop guarding before replacing files.
+The portable build does not start at sign-in. Originals remain readable.
 Close the application and remove these program files to uninstall.
 Preferences remain in your user profile. Keep your recovery key separate.
 TXT

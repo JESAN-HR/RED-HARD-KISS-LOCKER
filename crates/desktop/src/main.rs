@@ -7,6 +7,12 @@ mod launcher_ui;
 use launcher_ui::Gate;
 mod native;
 mod theme;
+#[cfg(any(windows, test))]
+mod window_rules;
+#[cfg(windows)]
+mod windows_guard;
+#[cfg(windows)]
+mod windows_tray;
 mod worker;
 use glass::Appearance;
 use theme::*;
@@ -27,6 +33,23 @@ fn main() -> eframe::Result {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--authorize")) {
         return guard::prompt();
     }
+    #[cfg(windows)]
+    let startup =
+        std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--guard-at-sign-in"));
+    #[cfg(windows)]
+    if startup
+        && !directories::ProjectDirs::from("org", "rhk", NAME)
+            .and_then(|dir| Launcher::load(&dir.config_dir().join("launcher.json")).ok())
+            .is_some_and(|a| a.window_guard())
+    {
+        return Ok(());
+    }
+    #[cfg(windows)]
+    let Some(instance) =
+        windows_guard::instance(startup).map_err(|e| eframe::Error::AppCreation(Box::new(e)))?
+    else {
+        return Ok(());
+    };
     let alpha = native::request_alpha();
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
@@ -49,10 +72,22 @@ fn main() -> eframe::Result {
             let dir = directories::ProjectDirs::from("org", "rhk", "RED-HARD-KISS-LOCKER")
                 .ok_or("No private preferences directory")?;
             std::fs::create_dir_all(dir.config_dir())?;
-            Ok(Box::new(Desktop::new(
+            let app = Desktop::new(
                 dir.config_dir().join("launcher.json"),
                 Some(native::Effects::new(cc, alpha)),
-            )))
+            );
+            #[cfg(windows)]
+            let app = {
+                let mut app = app;
+                app.windows.attach(cc, instance);
+                app.windows.sync(app.apps.as_ref());
+                if startup && app.windows.available() {
+                    app.windows.startup = true;
+                    cc.egui_ctx.request_repaint();
+                }
+                app
+            };
+            Ok(Box::new(app))
         }),
     )
 }
@@ -62,6 +97,8 @@ enum Action {
     Setup,
     SetReset,
     ChangePin,
+    #[cfg(windows)]
+    WindowGuard(bool),
     Add,
     Launch(usize),
     Remove(usize),
@@ -82,6 +119,10 @@ impl Action {
             Setup => "Set launcher PIN",
             SetReset => "Save admin reset code",
             ChangePin => "Change launcher PIN",
+            #[cfg(windows)]
+            WindowGuard(true) => "Enable window guard",
+            #[cfg(windows)]
+            WindowGuard(false) => "Disable window guard",
             Add => "Add application",
             Launch(_) => "Authenticate & launch",
             Remove(_) => "Remove rule",
@@ -183,6 +224,8 @@ struct Desktop {
     wall: SystemTime,
     #[cfg(windows)]
     hello: bool,
+    #[cfg(windows)]
+    windows: windows_guard::Guard,
 }
 impl Desktop {
     fn new(profile: PathBuf, effects: Option<native::Effects>) -> Self {
@@ -230,6 +273,8 @@ impl Desktop {
             wall: SystemTime::now(),
             #[cfg(windows)]
             hello: false,
+            #[cfg(windows)]
+            windows: windows_guard::Guard::default(),
         }
     }
     fn clear(&mut self) {
@@ -364,6 +409,20 @@ impl Desktop {
                 }
                 Ok("Launcher ready. Your PIN will be required when you reopen the locker.")
             }
+            #[cfg(windows)]
+            WindowGuard(enabled) => {
+                let apps = self.apps.as_mut().ok_or(Error::Locked)?;
+                if enabled && !apps.targets().iter().any(|p| self.windows.supported(p)) {
+                    return Err(Error::Selection);
+                }
+                apps.set_window_guard(&self.profile, &self.pass, enabled)?;
+                self.windows.sync(self.apps.as_ref());
+                Ok(if enabled {
+                    "Window guard on. Closing KISS keeps it running in the system tray."
+                } else {
+                    "Window guard off. Only KISS shortcuts require a PIN."
+                })
+            }
             ChangePin => {
                 self.apps.as_mut().ok_or(Error::Locked)?.change_pin(
                     &self.profile,
@@ -393,6 +452,8 @@ impl Desktop {
                     let result = apps.launch(i, Some(&self.pass));
                     let save_log = apps.history().is_some();
                     if let Ok(mut child) = result {
+                        #[cfg(windows)]
+                        self.windows.launched(&child, &apps.targets()[i]);
                         std::thread::spawn(move || {
                             let _ = child.wait();
                         });
@@ -413,6 +474,8 @@ impl Desktop {
                     apps.add(path)?
                 }
                 self.persist()?;
+                #[cfg(windows)]
+                self.windows.sync(self.apps.as_ref());
                 #[cfg(target_os = "linux")]
                 if !self.guard.sync(self.apps.as_ref().unwrap(), &self.pass) {
                     return Ok(
@@ -536,6 +599,11 @@ impl Desktop {
                         }
                     }
                 });
+            }
+            #[cfg(windows)]
+            if let WindowGuard(enable) = a {
+                ui.label(if enable {"Apply to all supported saved apps, including future additions. KISS checks desktop windows after they open. A brief preview is possible and background processes keep running. Closing KISS keeps it in the system tray. Exit requires your KISS PIN."}else{"After disabling, apps opened outside KISS will no longer ask for your PIN."});
+                self.launcher_form(ui, a);
             }
             if matches!(a, Setup | Add | SetReset | ChangePin) {
                 self.launcher_form(ui, a);
@@ -869,6 +937,8 @@ impl eframe::App for Desktop {
     }
     fn update(&mut self, ctx: &Context, frame: &mut eframe::Frame) {
         ctx.request_repaint_after(Duration::from_millis(500));
+        #[cfg(windows)]
+        self.window_events(ctx);
         let action_at_start = self.action;
         let timeout = Duration::from_secs(self.minutes * 60);
         let (active, esc, focus, width) = ctx.input(|i| {
@@ -1195,6 +1265,8 @@ mod tests {
             Setup,
             SetReset,
             ChangePin,
+            #[cfg(windows)]
+            WindowGuard(true),
             Add,
             Launch(0),
             Remove(0),

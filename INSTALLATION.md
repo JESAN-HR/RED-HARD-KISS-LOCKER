@@ -50,11 +50,11 @@ chmod +x RED-HARD-KISS-LOCKER-x86_64.AppImage
 
 ## Windows x64
 
-These unsigned GNU cross-builds are experimental. No native Windows test was available. Use a disposable Windows 10/11 x64 VM with OpenGL drivers. Keep operating-system protections enabled. Open `RED-HARD-KISS-LOCKER-PORTABLE.exe` directly or extract the ZIP and run the same file inside. Only the ZIP includes the separate CLI. The GUI saves preferences in your profile. The NSIS installer awaits native testing. Direct launches outside KISS remain available on Windows.
+These unsigned GNU cross-builds are experimental. No native Windows test was available. Use a disposable Windows 10/11 x64 VM with OpenGL drivers. Keep operating-system protections enabled. Open `RED-HARD-KISS-LOCKER-PORTABLE.exe` directly or extract the ZIP and run the same file inside. Only the ZIP includes the separate CLI. The GUI saves preferences in your profile. The local kiss 0.6 installer includes optional sign-in startup. Enable the [Windows window guard](docs/WINDOWS-GUARD.md) with your KISS PIN. Direct execution remains possible. The guard asks to restore supported windows after launch. Before upgrading from the previous preview, choose **Applications → Exit KISS and stop guarding**. In the tray build, close with **X** to keep monitoring. To quit, right-click the red padlock near the clock and select **Exit KISS…**, then enter your KISS launcher PIN. Native testing remains pending.
 
 ## Android
 
-Android APK pending release signing and device testing. The project targets Android 11+ ARM64 and x86-64. See the matching source archive for build instructions. A debug APK is for development. In Applications, set a KISS PIN, unlock your shortcuts, then search by app name or package. Re-enter the PIN for each change or launch. Android can still launch apps independently. The AAB cannot be installed directly.
+The local 0.1.1 test APK targets Android 11+ ARM64 and x86-64. Back up real vaults before upgrading. Keep the existing installation intact if Android rejects a signature mismatch. See the matching source archive for build instructions. A debug APK is for development. In Applications, set a KISS PIN, unlock your shortcuts, then search by app name or package. Re-enter the PIN for each change or launch. For launches outside KISS, follow the [App Guard guide](docs/ANDROID-GUARD.md). It requires separate consent and user activation in Accessibility settings. The AAB cannot be installed directly.
 
 ## Safe removal
 

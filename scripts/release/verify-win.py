@@ -62,6 +62,8 @@ script=(a/'setup.nsi').read_text()
 assert 'Section /o "Desktop shortcut"' in script and 'WriteUninstaller' in script
 assert 'SetRegView 64' in script and 'WriteRegStr HKCU' in script
 assert 'RMDir /r' not in script and '*' not in script and all(s not in script.lower() for s in ['.rhk','.vault','appdata\\roaming','hklm'])
+assert 'Section /o "Start KISS at sign-in' in script and '--guard-at-sign-in' in script
+assert 'Delete "$SMSTARTUP' in script and 'GuardShortcut' in script
 assert 'DeleteRegKey HKCU' in script
 print('PASS NSIS script checks, per-user uninstall registration, optional shortcut and no recursive removal')
 

@@ -11,9 +11,9 @@ def cmd(args):
 perm={'android.permission.USE_BIOMETRIC','org.rhk.locker.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
 for variant in ('Debug','Release'):
  suites=[ET.parse(p).getroot() for p in Path('android/app/build/test-results/test'+variant+'UnitTest').glob('TEST-*.xml')]
- assert sum(int(x.get('tests')) for x in suites)==17 and all(int(x.get(k))==0 for x in suites for k in ('failures','errors','skipped'))
+ assert sum(int(x.get('tests')) for x in suites)==23 and all(int(x.get(k))==0 for x in suites for k in ('failures','errors','skipped'))
  assert 'No issues found.' in Path('android/app/build/reports/lint-results-'+variant.lower()+'.txt').read_text()
- print('PASS',variant,17,'unit tests and lint')
+ print('PASS',variant,23,'unit tests and lint')
 for src,label in [('apk/debug/app-debug.apk','debug.apk'),('apk/release/app-release-unsigned.apk','release.apk'),('bundle/release/app-release.aab','release.aab')]:
  p=out/(n+'-'+label)
  shutil.copyfile(base/src,p)
@@ -58,6 +58,9 @@ for src,label in [('apk/debug/app-debug.apk','debug.apk'),('apk/release/app-rele
   assert {x.get(ns+'name') for x in root.findall('uses-permission')}==perm
   assert root.find('application').get(ns+'allowBackup')=='false'
   assert root.find('application').get(ns+'debuggable','false')=='false'
+  service=next(x for x in root.findall('application/service') if x.get(ns+'name')=='org.rhk.locker.GuardService')
+  assert service.get(ns+'permission')=='android.permission.BIND_ACCESSIBILITY_SERVICE'
+  assert any(x.get(ns+'name')=='org.rhk.locker.GuardActivity' and x.get(ns+'exported')=='false' for x in root.findall('application/activity'))
   print('PASS unsigned AAB, bundletool validation, 16K config, manifest, ABI, JNI, DEX and CRC')
  else:
   cmd([build/'zipalign','-c','-P','16','4',p])
@@ -65,7 +68,7 @@ for src,label in [('apk/debug/app-debug.apk','debug.apk'),('apk/release/app-rele
   if debug:assert res.returncode==0 and 'APK Signature Scheme v2): true' in res.stdout
   else:assert res.returncode!=0 and 'DOES NOT VERIFY' in res.stderr and 'Missing META-INF/MANIFEST.MF' in res.stderr
   badging=cmd([build/'aapt','dump','badging',p])
-  assert "package: name='org.rhk.locker' versionCode='1' versionName='0.1.0'" in badging
+  assert "package: name='org.rhk.locker' versionCode='2' versionName='0.1.1'" in badging
   assert ("application-debuggable" in badging)==debug
   assert "sdkVersion:'30'" in badging and "targetSdkVersion:'35'" in badging
   assert "launchable-activity: name='org.rhk.locker.MainActivity'" in badging

@@ -140,7 +140,7 @@ def inventory(head,revision):
         rows.append(dict(name=name,original=old['original'],original_sha256=old['sha256'],
                          original_status='superseded',candidate=str(path.relative_to(ROOT)),
                          public_path=None if hold else str((PUBLIC/name).relative_to(ROOT)),
-                         version='0.1.0 (Android code 1)' if folder=='ANDROID' else (subprocess.check_output(['dpkg-deb','-f',path,'Version'],text=True).strip() if key=='deb' else '0.1.0'),
+                         version='0.1.1 (Android code 2)' if folder=='ANDROID' else (subprocess.check_output(['dpkg-deb','-f',path,'Version'],text=True).strip() if key=='deb' else '0.1.0'),
                          architecture='arm64-v8a, x86_64' if folder=='ANDROID' else 'x86_64',
                          signing='development v2 SHA-256 '+fingerprint if key=='debug' else 'unsigned',
                          sha256=digest(path),size=path.stat().st_size,status=status,reason=reason,

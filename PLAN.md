@@ -2,6 +2,22 @@
 
 **30 December 2026 · Offline alpha.** Continue from the existing Rust workspace and Kotlin app. Preserve GPL-3.0-only licensing, the v1 file format, recovery compatibility, launcher separation and the live glass interface. Use synthetic data and disposable guests. Do not apply OS policies on the host.
 
+## Android App Guard · 2 January 2027
+
+- [x] Fix the first-run PIN form and verify immediate app selection, lock and cold restart on a clean install.
+- [x] Add explicit consent, PIN-controlled settings, essential app exclusions and a private foreground PIN screen. Preserve the existing Rust launcher and separate vault credentials.
+- [x] Test the signed 0.1.1 APK on Android 15 x86-64. Verify the launcher, Recents, a notification, the alarms intent, Contacts, reboot, wrong PIN, cancellation and retry.
+- [x] Run 23 tests per variant, lint, package and native library checks. Match the previous signing certificate and the installed APK bytes.
+- [ ] Verify physical ARM64 devices, vendor background restrictions and additional Android versions. Complete the [Accessibility declaration](docs/ANDROID-GUARD.md) before Play submission. Keep publication under owner control.
+
+## Local test handoff · kiss 0.6 · 1 January 2027
+
+- [x] Preserve the Linux service and v1 vault format. Add a PIN-confirmed [Windows window guard](docs/WINDOWS-GUARD.md), a system tray icon, PIN-confirmed exit, optional installer sign-in shortcut and uninstall cleanup.
+- [x] Test independent Win32 window detection, refusal, cancellation, approval, re-locking and the packaged PIN UI in Wine. Fix and retest Windows vault replacement and writer exclusion.
+- [x] Verify Windows and Linux packaging and check the separate source inventory. Keep all uploads, commits and publication under owner control.
+- [x] Rebuild the tray installer. Verify hidden startup, protected-window prompts, double-click, close to tray, Settings, Lock now, wrong PIN, cancelled exit, authenticated exit and uninstall with a synthetic profile in Wine. See [exit prompt](docs/evidence/windows-tray-exit-wine.png).
+- [ ] Check native Windows 10/11 browsers, sign-in, Explorer restart, tray restore, update and removal. Windows pre-execution denial and system-wide Android access control remain outside this implementation.
+
 ## First public alpha candidate · kiss 0.5 · 31 December 2026
 
 - [x] Preserve the v1 vault, desktop glass and Linux guard. Add a local Settings author card, external portfolio action and a matching README masthead. Test the browser handoff with an isolated recorder.

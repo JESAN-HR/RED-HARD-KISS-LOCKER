@@ -73,6 +73,8 @@ class MainActivity : ComponentActivity() {
     private var incomplete by mutableStateOf(false)
     private var showApps by mutableStateOf(false)
     private var launcherOpen by mutableStateOf(false)
+    private var guardEnabled by mutableStateOf(false)
+    private var guardChange by mutableStateOf(false)
     private fun installedApps(): Map<String,String> =
         packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
             .filter { it.activityInfo.packageName != packageName }
@@ -111,6 +113,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         active = true
+        guardEnabled = prefs.getBoolean(AppGuard.CONSENT,false)
         incomplete = warning.exists()
         rules = prefs.getStringSet("apps", emptySet())?.toSet().orEmpty()
         onUserInteraction()
@@ -137,6 +140,7 @@ class MainActivity : ComponentActivity() {
     private fun lock(keepPicker: Boolean = false) {
         owner.invalidate()
         launcherOpen = false
+        guardChange = false
         showApps = false
         reviewedChange=null
         busy = false
@@ -198,6 +202,7 @@ class MainActivity : ComponentActivity() {
             error("Rule storage unavailable")
         }
         rules=updated
+        AppGuard.state.reset()
     }
 
     private fun runAction(cmd: String, rule: RuleRequest? = null, supplied: ByteArray? = null,
@@ -316,7 +321,13 @@ class MainActivity : ComponentActivity() {
                                     notice="Launcher rule updated."
                                 },
                                 { pkg ->
-                                    startActivity(checkNotNull(packageManager.getLaunchIntentForPackage(pkg)))
+                                    val launch = checkNotNull(packageManager.getLaunchIntentForPackage(pkg))
+                                    if (AppGuard.selected(this,pkg))
+                                        AppGuard.state.launching(pkg,SystemClock.elapsedRealtime())
+                                    try { startActivity(launch) } catch (ex: Exception) {
+                                        AppGuard.state.reset()
+                                        throw ex
+                                    }
                                     notice="Launch requested."
                                 })
                         }.onFailure { notice="Application unavailable or rule changed. Authenticate again." }
@@ -385,17 +396,74 @@ class MainActivity : ComponentActivity() {
         Row { Checkbox(useKey,{useKey=it;pass=""}); Text("Use offline recovery key") }
         Entry(if(useKey) "Recovery key" else "Vault passphrase",pass){pass=it}
     }
+    private fun openGuardSettings() {
+        runCatching { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .onFailure { notice="Open Android Settings → Accessibility → KISS App Guard." }
+    }
+    @android.annotation.SuppressLint("UseKtx")
+    private fun changeGuard() {
+        if (!guardChange || !launcherOpen || pass.isEmpty() || busy) return
+        val enable = !guardEnabled
+        busy = true
+        verifyGuardPin(this,pass,owner) { ok ->
+            busy = false
+            if (!active || !launcherOpen || !guardChange) return@verifyGuardPin
+            if (!ok) { notice="Check your KISS PIN and try again."; return@verifyGuardPin }
+            if (!prefs.edit().putBoolean(AppGuard.CONSENT,enable).commit()) {
+                prefs.edit { putBoolean(AppGuard.CONSENT,!enable) }
+                notice="Could not save App Guard preferences."
+                return@verifyGuardPin
+            }
+            AppGuard.state.reset()
+            AppGuard.failed = false
+            guardEnabled = enable
+            guardChange = false
+            notice=if (enable) "App Guard enabled in KISS." else "App Guard off. Shortcuts still require a PIN."
+            if (enable && !AppGuard.connected) openGuardSettings()
+        }
+        pass = ""
+    }
+    @Composable private fun GuardConsent() {
+        BackHandler { lock() }
+        Text(if (guardEnabled) "Turn off App Guard?" else "Use Android Accessibility?",
+            style=MaterialTheme.typography.titleLarge)
+        if (guardEnabled) {
+            Text("Outside launches will no longer ask for a PIN. You can also turn off KISS App Guard in Android Accessibility settings at any time.")
+        } else {
+            Text("KISS App Guard receives window changes and checks app package names to show a PIN screen when a selected app comes to the foreground. This includes your existing shortcuts and future additions.")
+            Text("Checks stay on this device. KISS saves your selections, never stores an app usage history and does not read screen contents, typed text or share this data.")
+            Text("Apps start first and may appear briefly. Background activity, previews and split screen can remain visible. You can stop the service in Settings at any time.")
+            Text("After agreeing, choose KISS App Guard in Android Accessibility settings and turn it on.")
+        }
+        Entry("Confirm KISS PIN",pass){pass=it}
+        Act(if (guardEnabled) "Turn off App Guard" else "Agree and enable",pass.isNotEmpty()){changeGuard()}
+        TextButton(onClick={lock()}) { Text("Cancel") }
+    }
     @Composable private fun Actions() {
-        Text("KISS shortcuts",style=MaterialTheme.typography.titleLarge)
-        Text("Your PIN protects shortcuts inside KISS. Apps still open from Android, notifications and other launchers.")
+        if (guardChange && launcherOpen) { GuardConsent();return }
+        val guarding = guardEnabled && AppGuard.connected && !AppGuard.failed
+        Text(when {
+            guarding -> "App Guard on"
+            guardEnabled -> "App Guard needs attention"
+            else -> "KISS shortcuts"
+        },style=MaterialTheme.typography.titleLarge)
+        Text(when {
+            guarding -> "KISS checks supported apps when they appear. A brief preview is possible."
+            guardEnabled -> "Outside launches may be unprotected. Enable KISS App Guard in Android Accessibility settings."
+            else -> "Only KISS shortcuts ask for a PIN. Enable App Guard after setup to cover outside launches."
+        })
         Entry("KISS PIN",pass){pass=it}
-        if(!File(noBackupFilesDir,"launcher.json").exists()){
+        if (!launcherOpen && !File(noBackupFilesDir, "launcher.json").exists()) {
             Text("Use at least 4 characters. A longer, unique PIN is safer.")
             Entry("Confirm KISS PIN",confirm){confirm=it}
             Act("Set up shortcuts"){runAction("setup")}
         } else if (!launcherOpen) {
             Act("Unlock shortcuts",pass.isNotEmpty()){runAction("unlock")}
         } else {
+            if (guardEnabled && !guarding) Act("Open Accessibility settings"){openGuardSettings()}
+            TextButton(enabled=!busy,onClick={pass="";notice="";guardChange=true}) {
+                Text(if (guardEnabled) "Disable App Guard" else "Enable App Guard")
+            }
             Text("Enter your PIN again for each launch or change.")
             val apps = remember(showApps) { installedApps() }
             var query by remember(showApps) { mutableStateOf("") }
@@ -408,12 +476,15 @@ class MainActivity : ComponentActivity() {
                 HorizontalDivider()
                 Text(apps[pkg] ?: "Unavailable",style=MaterialTheme.typography.titleMedium)
                 Text(pkg,style=MaterialTheme.typography.bodySmall)
+                val supported = remember(pkg,guarding) { AppGuard.eligible(this@MainActivity,pkg) }
+                if (!supported) Text("Shortcut only • essential system app")
+                else if (pkg in rules) Text(if (guarding) "App Guard on" else "Shortcut only")
                 Row {
                     if(pkg in rules) Act("Launch"){runAction("authorize",RuleRequest(pkg,Rule.LAUNCH))}
                     val edit = if (pkg in rules) Rule.REMOVE else Rule.ADD
                     TextButton(enabled=!busy && !authenticating,onClick={
                         runAction("authorize",RuleRequest(pkg,edit))
-                    }){Text(if(edit==Rule.REMOVE)"Remove" else "Add shortcut")}
+                    }){Text(if(edit==Rule.REMOVE)"Remove" else if (guarding && supported) "Protect app" else "Add shortcut")}
                 }
             }
         }
@@ -562,7 +633,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            val scroll = key(page,reading) { rememberScrollState() }
+            val scroll = key(page,reading,guardChange) { rememberScrollState() }
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll),
                 verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {

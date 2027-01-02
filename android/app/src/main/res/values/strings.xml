@@ -1,1 +1,9 @@
-<resources><string name="app_name">RED-HARD-KISS-LOCKER</string></resources>
+<resources>
+    <string name="app_name">RED-HARD-KISS-LOCKER</string>
+    <string name="guard_name">KISS App Guard</string>
+    <string name="guard_summary">Asks for your KISS PIN when a selected app comes to the foreground. Checks app package names locally. No screen content, browsing history or network access. Turn off here at any time.</string>
+    <style name="GuardTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#16171D</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+</resources>

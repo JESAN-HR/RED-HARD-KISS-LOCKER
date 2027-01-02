@@ -3,6 +3,8 @@ use super::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Gate {
     Unlock,
+    #[cfg(windows)]
+    Exit,
     Reset,
     Damaged,
 }
@@ -28,6 +30,9 @@ impl Desktop {
         if installed {
             self.guard.show(ui, self.apps.as_ref());
         }
+        #[cfg(windows)]
+        self.window_controls(ui);
+        #[cfg(not(windows))]
         if !installed {
             intro(
                 ui,
@@ -73,8 +78,18 @@ impl Desktop {
                         ui.horizontal_wrapped(|ui| {
                             #[cfg(target_os = "linux")]
                             let locked = installed && self.guard.watched(path);
-                            #[cfg(not(target_os = "linux"))]
+                            #[cfg(not(any(target_os = "linux", windows)))]
                             let locked = false;
+                            #[cfg(windows)]
+                            if self.apps.as_ref().is_some_and(Launcher::window_guard)
+                                && self.windows.supported(path)
+                                && !self.windows.failed()
+                            {
+                                ui.label("Window guard • after launch");
+                            } else {
+                                ui.label("PIN shortcut only");
+                            }
+                            #[cfg(not(windows))]
                             if locked {
                                 ui.colored_label(
                                     Color32::from_rgb(93, 193, 153),
@@ -246,6 +261,19 @@ impl Desktop {
         }
         let apps = self.apps.as_mut().ok_or(Error::Locked)?;
         match self.gate {
+            #[cfg(windows)]
+            Some(Gate::Exit) => {
+                apps.check_current(&self.profile)?;
+                let result = apps.verify(&self.pass);
+                apps.check_current(&self.profile)?;
+                if apps.history().is_some() {
+                    self.persist()?;
+                }
+                result?;
+                self.lock();
+                self.windows.quit = true;
+                return Ok(());
+            }
             Some(Gate::Unlock) => {
                 apps.check_current(&self.profile)?;
                 let result = apps.verify(&self.pass);
@@ -253,11 +281,33 @@ impl Desktop {
                     self.persist()?;
                 }
                 result?;
+                #[cfg(windows)]
+                if let Some(w) = self.windows.challenge.clone() {
+                    let apps = self.apps.as_ref().ok_or(Error::Locked)?;
+                    apps.check_current(&self.profile)?;
+                    if !apps.window_guard()
+                        || !apps
+                            .targets()
+                            .iter()
+                            .any(|p| crate::window_rules::key(&p.to_string_lossy()) == w.path)
+                        || !self.windows.approve(&w)
+                    {
+                        return Err(Error::Locked);
+                    }
+                    self.lock();
+                    return Ok(());
+                }
+                #[cfg(windows)]
+                if std::mem::take(&mut self.windows.open_settings) {
+                    self.tab = 3;
+                }
                 self.note.clear();
             }
             Some(Gate::Reset) if self.reset_confirmed => {
                 apps.reset_profile(&self.profile, &self.pass)?;
                 self.apps = None;
+                #[cfg(windows)]
+                self.windows.sync(None);
                 self.vault = None;
                 self.tab = 0;
                 self.minutes = 2;
@@ -315,15 +365,44 @@ impl Desktop {
             ui.label("Finishing cleanup…");
         } else {
             let reset = gate == Gate::Reset;
+            #[cfg(windows)]
+            let exiting = gate == Gate::Exit;
+            #[cfg(not(windows))]
+            let exiting = false;
+            #[cfg(windows)]
+            let prompt = self.windows.challenge.clone();
+            #[cfg(windows)]
+            let window = prompt.is_some();
+            #[cfg(not(windows))]
+            let window = false;
             ui.label(heading(
                 if reset {
                     "Reset launcher"
+                } else if exiting {
+                    "Exit KISS?"
+                } else if window {
+                    "Unlock app window"
                 } else {
                     "Welcome back"
                 },
                 28.,
             ));
-            ui.label(if reset {"This removes your PIN, shortcuts, history and reset code. Vaults and any Linux system lock stay unchanged."} else {"Unlock this device’s launcher to continue."});
+            #[cfg(windows)]
+            if let Some(w) = &prompt {
+                ui.strong(
+                    Path::new(&w.path)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy(),
+                );
+                ui.label(&w.path);
+                ui.label("Enter your KISS PIN to restore this window. Cancel leaves it minimized. The program is already running.");
+            }
+            if exiting {
+                ui.label("Enter your KISS launcher PIN to exit. Window protection will stop until KISS starts again.");
+            } else if !window {
+                ui.label(if reset {"This removes your PIN, shortcuts, history and reset code. Vaults and any Linux system lock stay unchanged."} else {"Unlock this device’s launcher to continue."});
+            }
             let result = secret(
                 ui,
                 if reset {
@@ -349,12 +428,29 @@ impl Desktop {
             let enabled = !self.pass.is_empty() && (!reset || self.reset_confirmed);
             let clicked = ui
                 .add_enabled_ui(enabled, |ui| {
-                    primary(ui, if reset { "Reset launcher" } else { "Unlock" })
+                    primary(
+                        ui,
+                        if exiting {
+                            "Exit KISS"
+                        } else if reset {
+                            "Reset launcher"
+                        } else {
+                            "Unlock"
+                        },
+                    )
                 })
                 .inner;
             let enter = result.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if enabled && (clicked || enter) {
                 let outcome = self.finish_gate();
+                #[cfg(windows)]
+                if outcome.is_ok() {
+                    if self.windows.quit {
+                        ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+                    } else if window {
+                        self.hide_guard(ui.ctx());
+                    }
+                }
                 self.pass.zeroize();
                 if let Err(err) = outcome {
                     self.focus_pin = true;
@@ -370,6 +466,20 @@ impl Desktop {
                 return;
             }
             ui.separator();
+            #[cfg(windows)]
+            if exiting {
+                if ui.button("Cancel").clicked() {
+                    self.cancel_window(ui.ctx());
+                }
+                return;
+            } else if window {
+                if ui.button("Cancel and keep minimized").clicked() {
+                    self.cancel_window(ui.ctx());
+                }
+                return;
+            } else if self.apps.as_ref().is_some_and(Launcher::window_guard) {
+                ui.label("Window guard on. Right-click the KISS tray icon to exit with your PIN.");
+            }
             if reset || self.apps.as_ref().is_some_and(Launcher::has_reset) {
                 if ui
                     .button(if reset {
@@ -387,6 +497,16 @@ impl Desktop {
             } else {
                 ui.label(RichText::new("No admin reset code was set. Vault recovery keys work only with their matching vault.").size(14.).color(muted(ui)));
             }
+        }
+        #[cfg(windows)]
+        if self.apps.as_ref().is_some_and(Launcher::window_guard) {
+            if ui.button("Back to tray").clicked() {
+                self.cancel_window(ui.ctx());
+            }
+            if ui.button("Exit KISS…").clicked() {
+                self.request_exit();
+            }
+            return;
         }
         if ui.button("Close").clicked() {
             ui.ctx().send_viewport_cmd(ViewportCommand::Close);

@@ -9,6 +9,10 @@
 
 Choose **Disable system locks** before removal to clear your service snapshot. Run `sudo -k` to clear cached authorization and then `sudo apt remove red-hard-kiss-locker`. Removal stops the package services. Ubuntu controls administrative authorization and may have cached it. KISS cannot veto removal. See [scope and recovery](APP-LOCKS.md).
 
+## Windows local test installer
+
+Verify a separate backup. If [window guard](WINDOWS-GUARD.md) is enabled, right-click the red padlock near the clock, choose **Exit KISS…** and enter your launcher PIN. In older guard builds use **Applications → Exit KISS and stop guarding**. Clicking X leaves the guard running. Remove KISS under Windows Settings → Apps → Installed apps. The uninstaller removes its own optional sign-in shortcut and leaves vaults and user settings in place.
+
 ## Portable desktop
 
 1. Finish any in-progress writes. Make an independent encrypted backup, reopen it and compare a disposable export before removal. Keep the saved recovery sheet elsewhere.

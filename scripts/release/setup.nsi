@@ -36,11 +36,31 @@ Function .onInit
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\RED-HARD-KISS-LOCKER"
   SetShellVarContext current
   SetRegView 64
+  IfFileExists "$INSTDIR\${MAIN}" 0 done
+  ClearErrors
+  FileOpen $0 "$INSTDIR\${MAIN}" a
+  IfErrors running
+  FileClose $0
+  Goto done
+running:
+  MessageBox MB_OK|MB_ICONEXCLAMATION "Right-click the KISS tray icon and choose Exit KISS, then enter your KISS PIN. Close any older copy first." /SD IDOK
+  Abort
+done:
 FunctionEnd
 Function un.onInit
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\RED-HARD-KISS-LOCKER"
   SetShellVarContext current
   SetRegView 64
+  IfFileExists "$INSTDIR\${MAIN}" 0 done
+  ClearErrors
+  FileOpen $0 "$INSTDIR\${MAIN}" a
+  IfErrors running
+  FileClose $0
+  Goto done
+running:
+  MessageBox MB_OK|MB_ICONEXCLAMATION "Right-click the KISS tray icon and choose Exit KISS, then enter your KISS PIN. Close any older copy first." /SD IDOK
+  Abort
+done:
 FunctionEnd
 Section "Application, CLI and Start menu shortcut" SEC_APP
   SectionIn RO
@@ -71,7 +91,14 @@ Section /o "Desktop shortcut" SEC_DESKTOP
   CreateShortcut "$DESKTOP\RED-HARD-KISS-LOCKER.lnk" "$INSTDIR\${MAIN}"
   WriteRegDWORD HKCU "${UNKEY}" "DesktopShortcut" 1
 SectionEnd
+Section /o "Start KISS at sign-in when window guard is enabled" SEC_SIGNIN
+  CreateShortcut "$SMSTARTUP\KISS Window Guard.lnk" "$INSTDIR\${MAIN}" "--guard-at-sign-in"
+  WriteRegDWORD HKCU "${UNKEY}" "GuardShortcut" 1
+SectionEnd
 Section "Uninstall"
+  ReadRegDWORD $0 HKCU "${UNKEY}" "GuardShortcut"
+  StrCmp $0 "1" 0 +2
+    Delete "$SMSTARTUP\KISS Window Guard.lnk"
   Delete "$SMPROGRAMS\RED-HARD-KISS-LOCKER.lnk"
   ReadRegDWORD $0 HKCU "${UNKEY}" "DesktopShortcut"
   StrCmp $0 "1" 0 +2

@@ -18,15 +18,20 @@ README.md
 SECURITY.md
 android/app/build.gradle
 android/app/src/main/AndroidManifest.xml
+android/app/src/main/java/org/rhk/locker/AppGuard.kt
 android/app/src/main/java/org/rhk/locker/Biometrics.kt
 android/app/src/main/java/org/rhk/locker/Glass.kt
+android/app/src/main/java/org/rhk/locker/GuardActivity.kt
+android/app/src/main/java/org/rhk/locker/GuardState.kt
 android/app/src/main/java/org/rhk/locker/MainActivity.kt
 android/app/src/main/java/org/rhk/locker/Native.kt
 android/app/src/main/java/org/rhk/locker/Operations.kt
 android/app/src/main/java/org/rhk/locker/PendingKey.kt
 android/app/src/main/res/drawable/lock.xml
 android/app/src/main/res/values/strings.xml
+android/app/src/main/res/xml/guard_service.xml
 android/app/src/main/res/xml/no_extraction.xml
+android/app/src/test/java/org/rhk/locker/GuardStateTest.kt
 android/app/src/test/java/org/rhk/locker/OperationsTest.kt
 android/app/src/test/java/org/rhk/locker/PendingKeyTest.kt
 android/app/src/test/java/org/rhk/locker/RulesTest.kt
@@ -56,6 +61,9 @@ crates/desktop/src/launcher_ui.rs
 crates/desktop/src/main.rs
 crates/desktop/src/native.rs
 crates/desktop/src/theme.rs
+crates/desktop/src/window_rules.rs
+crates/desktop/src/windows_guard.rs
+crates/desktop/src/windows_tray.rs
 crates/desktop/src/worker.rs
 crates/locker/Cargo.toml
 crates/locker/src/guard.rs
@@ -66,6 +74,7 @@ crates/locker/src/storage.rs
 crates/locker/src/vault.rs
 crates/locker/src/work.rs
 crates/locker/tests/flows.rs
+docs/ANDROID-GUARD.md
 docs/ANDROID-NOTICES.md
 docs/ANDROID-SIGNING.md
 docs/APACHE-2.0.txt
@@ -83,6 +92,7 @@ docs/RELEASE_NOTES.md
 docs/THREAT-MODEL.md
 docs/UNINSTALL.md
 docs/VAULT-FORMAT.md
+docs/WINDOWS-GUARD.md
 docs/badges/alpha.svg
 docs/badges/license.svg
 docs/badges/masthead.svg
@@ -131,6 +141,8 @@ docs/evidence/rust.txt
 docs/evidence/source.txt
 docs/evidence/ubuntu.txt
 docs/evidence/vault.png
+docs/evidence/windows-guard-wine.png
+docs/evidence/windows-tray-exit-wine.png
 docs/evidence/xvfb.txt
 platform/linux/guard-vm-init
 platform/linux/rhk-policy
